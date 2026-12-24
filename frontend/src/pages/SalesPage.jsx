@@ -50,6 +50,7 @@ const INITIAL_FORM = {
 
 export function SalesPage() {
   const { isOwner } = useAuth();
+  const [prices, setPrices] = useState({ ro: 5000, alkaline: 7000 });
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -88,6 +89,20 @@ export function SalesPage() {
     loadSales();
   }, [loadSales]);
 
+  useEffect(() => {
+    request
+      .get(API_ENDPOINTS.SETTINGS)
+      .then((res) => {
+        if (res.data) {
+          setPrices({
+            ro: Number(res.data.default_ro_price || 5000),
+            alkaline: Number(res.data.default_alkaline_price || 7000),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   // API-connected searchable customer dropdown
   const loadCustomerOptions = async (inputValue) => {
     try {
@@ -122,7 +137,7 @@ export function SalesPage() {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm({ ...INITIAL_FORM, sale_date: toYMD(new Date()) });
+    setForm({ ...INITIAL_FORM, price_per_gallon: prices.ro, sale_date: toYMD(new Date()) });
     setModalOpen(true);
   };
 
@@ -146,9 +161,14 @@ export function SalesPage() {
     setForm((f) => ({
       ...f,
       water_type: val,
-      price_per_gallon: val === 'Alkaline' ? 7000 : 5000,
+      price_per_gallon: val === 'Alkaline' ? prices.alkaline : prices.ro,
     }));
   };
+
+  const waterOptions = [
+    { value: 'RO', label: `Air RO (${formatRupiah(prices.ro)})` },
+    { value: 'Alkaline', label: `Air Alkaline (${formatRupiah(prices.alkaline)})` },
+  ];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -400,7 +420,7 @@ export function SalesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <SelectField
               label="Jenis Air"
-              options={WATER_OPTIONS}
+              options={waterOptions}
               value={form.water_type}
               onChange={handleWaterTypeChange}
               required

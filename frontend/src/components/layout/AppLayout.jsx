@@ -14,6 +14,7 @@ import {
   FileBarChart2,
   PiggyBank,
   ShieldCheck,
+  Settings,
   LogOut,
   Menu,
   X,
@@ -56,6 +57,7 @@ export function AppLayout() {
     { to: '/laporan', label: 'Laporan', icon: FileBarChart2, show: true },
     { to: '/tabungan-cabang', label: 'Tabungan Cabang', icon: PiggyBank, show: isOwner },
     { to: '/pengawasan', label: 'Pengawasan', icon: ShieldCheck, show: isOwner },
+    { to: '/pengaturan', label: 'Pengaturan Harga', icon: Settings, show: isOwner },
   ].filter((item) => item.show);
 
   const handleLogout = () => {

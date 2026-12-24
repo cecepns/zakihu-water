@@ -38,6 +38,12 @@ export const API_ENDPOINTS = {
     UPDATE: (id) => `/productions/${id}`,
     DELETE: (id) => `/productions/${id}`,
   },
+  WATER_METERS: {
+    LIST: '/water-meters',
+    CREATE: '/water-meters',
+    UPDATE: (id) => `/water-meters/${id}`,
+    DELETE: (id) => `/water-meters/${id}`,
+  },
   MACHINES: {
     LIST: '/machines',
     CREATE: '/machines',

@@ -1266,6 +1266,126 @@ app.delete('/api/productions/:id', authenticate, async (req, res) => {
 });
 
 // ==========================================
+// 7b. WATER METERS (METERAN AIR DEPO: m3 -> LITER -> GALON 19L)
+// ==========================================
+app.get('/api/water-meters', authenticate, async (req, res) => {
+  try {
+    const { page, limit, offset } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const { start_date, end_date } = req.query;
+
+    const conditions = [];
+    const params = [];
+    if (search) {
+      conditions.push('(w.notes LIKE ? OR u.name LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`);
+    }
+    if (start_date) {
+      conditions.push('w.reading_date >= ?');
+      params.push(start_date);
+    }
+    if (end_date) {
+      conditions.push('w.reading_date <= ?');
+      params.push(end_date);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM water_meters w LEFT JOIN users u ON w.created_by = u.id ${where}`,
+      params
+    );
+    const [rows] = await pool.query(
+      `SELECT w.*, u.name AS created_by_name,
+              COALESCE((SELECT SUM(s.quantity) FROM sales s WHERE s.sale_date = w.reading_date AND s.status != 'dibatalkan'), 0) AS app_gallons_sold
+       FROM water_meters w
+       LEFT JOIN users u ON w.created_by = u.id
+       ${where}
+       ORDER BY w.reading_date DESC, w.id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    res.json({
+      success: true,
+      data: rows,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/water-meters', authenticate, async (req, res) => {
+  try {
+    const { reading_date, meter_start, meter_end, notes = '' } = req.body;
+    const startVal = parseFloat(meter_start);
+    const endVal = parseFloat(meter_end);
+    if (isNaN(startVal) || isNaN(endVal) || endVal < startVal) {
+      return res.status(400).json({ success: false, message: 'Angka meteran akhir harus >= meteran awal' });
+    }
+    const usageM3 = Number((endVal - startVal).toFixed(3));
+    const usageLiters = Number((usageM3 * 1000).toFixed(2));
+    const estimatedGallons = Math.round(usageLiters / 19);
+    const dateStr = reading_date || new Date().toISOString().slice(0, 10);
+
+    const [result] = await pool.query(
+      `INSERT INTO water_meters (reading_date, meter_start, meter_end, usage_m3, usage_liters, estimated_gallons, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [dateStr, startVal, endVal, usageM3, usageLiters, estimatedGallons, notes, req.user.id]
+    );
+
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'CREATE',
+      module: 'produksi',
+      targetId: result.insertId,
+      description: `Catat meteran depo ${usageM3} m³ (${usageLiters} L ≈ ${estimatedGallons} galon)`,
+    });
+
+    const [[created]] = await pool.query('SELECT * FROM water_meters WHERE id = ?', [result.insertId]);
+    res.status(201).json({ success: true, data: created, message: 'Catatan meteran air berhasil disimpan' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/water-meters/:id', authenticate, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [[existing]] = await pool.query('SELECT * FROM water_meters WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ success: false, message: 'Data meteran tidak ditemukan' });
+
+    const { reading_date, meter_start, meter_end, notes } = req.body;
+    const startVal = parseFloat(meter_start ?? existing.meter_start);
+    const endVal = parseFloat(meter_end ?? existing.meter_end);
+    if (isNaN(startVal) || isNaN(endVal) || endVal < startVal) {
+      return res.status(400).json({ success: false, message: 'Angka meteran akhir harus >= meteran awal' });
+    }
+    const usageM3 = Number((endVal - startVal).toFixed(3));
+    const usageLiters = Number((usageM3 * 1000).toFixed(2));
+    const estimatedGallons = Math.round(usageLiters / 19);
+
+    await pool.query(
+      `UPDATE water_meters SET reading_date=?, meter_start=?, meter_end=?, usage_m3=?, usage_liters=?, estimated_gallons=?, notes=? WHERE id=?`,
+      [reading_date || existing.reading_date, startVal, endVal, usageM3, usageLiters, estimatedGallons, notes ?? existing.notes, id]
+    );
+    const [[updated]] = await pool.query('SELECT * FROM water_meters WHERE id = ?', [id]);
+    res.json({ success: true, data: updated, message: 'Data meteran diperbarui' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/water-meters/:id', authenticate, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM water_meters WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: 'Catatan meteran dihapus' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ==========================================
 // 8. MACHINES (MESIN RO & ALKALINE + FILTER)
 // ==========================================
 app.get('/api/machines', authenticate, async (req, res) => {

@@ -16,6 +16,7 @@ import { AttendanceHistoryPage } from '@/pages/AttendanceHistoryPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { SavingsPage } from '@/pages/SavingsPage';
 import { MonitoringPage } from '@/pages/MonitoringPage';
+import { SettingsPage } from '@/pages/SettingsPage';
 
 function ProtectedRoute({ children, ownerOnly = false }) {
   const { user, isOwner } = useAuth();
@@ -70,6 +71,14 @@ export default function App() {
               element={
                 <ProtectedRoute ownerOnly>
                   <MonitoringPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="pengaturan"
+              element={
+                <ProtectedRoute ownerOnly>
+                  <SettingsPage />
                 </ProtectedRoute>
               }
             />
