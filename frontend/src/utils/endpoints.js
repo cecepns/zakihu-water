@@ -27,6 +27,8 @@ export const API_ENDPOINTS = {
   STOCK: {
     LIST: '/stock',
     ADJUST: '/stock/adjust',
+    UPDATE: (id) => `/stock/${id}`,
+    DELETE: (id) => `/stock/${id}`,
   },
   PRODUCTIONS: {
     LIST: '/productions',

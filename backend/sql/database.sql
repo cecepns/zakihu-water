@@ -249,6 +249,12 @@ INSERT IGNORE INTO customers (id, name, phone, address, notes) VALUES
 INSERT IGNORE INTO gallon_stock (id, empty_count, filled_count, damaged_count, lost_count) VALUES
 (1, 45, 65, 3, 1);
 
+INSERT IGNORE INTO gallon_stock_logs (id, movement_type, quantity, notes, created_by, movement_date) VALUES
+(1, 'kosong_masuk', 114, 'Stok awal galon depo Zakihu Water', 1, CURDATE() - INTERVAL 7 DAY),
+(2, 'pengisian', 65, 'Pengisian galon siap jual (RO & Alkaline)', 3, CURDATE() - INTERVAL 1 DAY),
+(3, 'rusak', 3, 'Galon pecah / retak saat pencucian', 2, CURDATE() - INTERVAL 1 DAY),
+(4, 'hilang', 1, 'Galon belum kembali dari pelanggan', 2, CURDATE());
+
 INSERT IGNORE INTO machines (id, name, machine_type, brand_model, status, maintenance_interval_days, last_maintenance_date, next_maintenance_date, notes) VALUES
 (1, 'Mesin RO Utama 2000 GPD', 'RO', 'Aquatech RO-2000', 'normal', 30, CURDATE() - INTERVAL 15 DAY, CURDATE() + INTERVAL 15 DAY, 'Tekanan membran normal 150 PSI'),
 (2, 'Mesin Alkaline Bio-Energy', 'Alkaline', 'Zakihu Alkaline Pro-8', 'normal', 30, CURDATE() - INTERVAL 20 DAY, CURDATE() + INTERVAL 10 DAY, 'pH stabil di 8.5 - 9.0'),

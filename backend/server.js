@@ -969,6 +969,72 @@ app.post('/api/stock/adjust', authenticate, async (req, res) => {
   }
 });
 
+app.put('/api/stock/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [[existing]] = await pool.query('SELECT * FROM gallon_stock_logs WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ success: false, message: 'Riwayat stok tidak ditemukan' });
+
+    const { movement_type, quantity, notes, movement_date } = req.body;
+    const qty = quantity !== undefined ? parseInt(quantity, 10) : existing.quantity;
+    await pool.query(
+      `UPDATE gallon_stock_logs SET movement_type=?, quantity=?, notes=?, movement_date=? WHERE id=?`,
+      [movement_type || existing.movement_type, qty, notes ?? existing.notes, movement_date || existing.movement_date, id]
+    );
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'UPDATE',
+      module: 'stok_galon',
+      targetId: Number(id),
+      description: `Mengedit riwayat stok #${id} (${movement_type || existing.movement_type}: ${qty})`,
+    });
+    const [[updated]] = await pool.query('SELECT * FROM gallon_stock_logs WHERE id = ?', [id]);
+    res.json({ success: true, data: updated, message: 'Riwayat stok berhasil diperbarui' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/stock/:id', authenticate, requireOwner, async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const { id } = req.params;
+    const [[existing]] = await conn.query('SELECT * FROM gallon_stock_logs WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ success: false, message: 'Riwayat stok tidak ditemukan' });
+
+    await conn.beginTransaction();
+    const qty = Number(existing.quantity || 0);
+    if (existing.movement_type === 'kosong_masuk') {
+      await conn.query('UPDATE gallon_stock SET empty_count = GREATEST(0, empty_count - ?) WHERE id = 1', [qty]);
+    } else if (existing.movement_type === 'pengisian') {
+      await conn.query('UPDATE gallon_stock SET filled_count = GREATEST(0, filled_count - ?), empty_count = empty_count + ? WHERE id = 1', [qty, qty]);
+    } else if (existing.movement_type === 'rusak') {
+      await conn.query('UPDATE gallon_stock SET damaged_count = GREATEST(0, damaged_count - ?), empty_count = empty_count + ? WHERE id = 1', [qty, qty]);
+    } else if (existing.movement_type === 'hilang') {
+      await conn.query('UPDATE gallon_stock SET lost_count = GREATEST(0, lost_count - ?), empty_count = empty_count + ? WHERE id = 1', [qty, qty]);
+    }
+
+    await conn.query('DELETE FROM gallon_stock_logs WHERE id = ?', [id]);
+    await conn.commit();
+
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'DELETE',
+      module: 'stok_galon',
+      targetId: Number(id),
+      description: `Menghapus riwayat stok ${existing.movement_type} (${qty} galon)`,
+    });
+    res.json({ success: true, message: 'Riwayat stok berhasil dihapus' });
+  } catch (err) {
+    await conn.rollback();
+    res.status(500).json({ success: false, message: err.message });
+  } finally {
+    conn.release();
+  }
+});
+
 // ==========================================
 // 7. PRODUCTIONS (PRODUKSI AIR HARIAN)
 // ==========================================

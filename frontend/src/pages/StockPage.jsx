@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { Package, Plus } from 'lucide-react';
+import { Package, Plus, Pencil, Trash2 } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatDate, toYMD } from '@/utils/format';
+import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
 import { DataTable } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
@@ -11,6 +12,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { SelectField } from '@/components/ui/SelectField';
 import { DatePickerField, DateRangePickerField } from '@/components/ui/DatePickerField';
 import { Modal } from '@/components/ui/Modal';
+import { confirmToast } from '@/components/ui/confirmToast';
 
 const MOVEMENT_OPTIONS = [
   { value: 'pengisian', label: 'Pengisian Galon (Kosong → Isi)' },
@@ -21,6 +23,7 @@ const MOVEMENT_OPTIONS = [
 ];
 
 export function StockPage() {
+  const { isOwner } = useAuth();
   const [summary, setSummary] = useState({ empty_count: 0, filled_count: 0, damaged_count: 0, lost_count: 0 });
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +38,7 @@ export function StockPage() {
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     movement_type: 'pengisian',
@@ -74,6 +78,7 @@ export function StockPage() {
   }, [loadStock]);
 
   const openAdjust = () => {
+    setEditingId(null);
     setForm({
       movement_type: 'pengisian',
       quantity: 10,
@@ -87,12 +92,37 @@ export function StockPage() {
     setModalOpen(true);
   };
 
+  const openEdit = (r) => {
+    setEditingId(r.id);
+    setForm({
+      movement_type: r.movement_type,
+      quantity: r.quantity,
+      notes: r.notes || '',
+      movement_date: toYMD(r.movement_date),
+      empty_count: summary.empty_count,
+      filled_count: summary.filled_count,
+      damaged_count: summary.damaged_count,
+      lost_count: summary.lost_count,
+    });
+    setModalOpen(true);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await request.post(API_ENDPOINTS.STOCK.ADJUST, form);
-      toast.success('Stok galon berhasil diperbarui');
+      if (editingId) {
+        await request.put(API_ENDPOINTS.STOCK.UPDATE(editingId), {
+          movement_type: form.movement_type,
+          quantity: form.quantity,
+          notes: form.notes,
+          movement_date: form.movement_date,
+        });
+        toast.success('Riwayat stok berhasil diperbarui');
+      } else {
+        await request.post(API_ENDPOINTS.STOCK.ADJUST, form);
+        toast.success('Stok galon berhasil diperbarui');
+      }
       setModalOpen(false);
       loadStock();
     } catch (err) {
@@ -100,6 +130,22 @@ export function StockPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDelete = (r) => {
+    confirmToast({
+      title: 'Hapus Riwayat Stok?',
+      message: `Mutasi ${r.movement_type.replace('_', ' ')} (${r.quantity} galon) akan dihapus dan stok disesuaikan.`,
+      onConfirm: async () => {
+        try {
+          await request.delete(API_ENDPOINTS.STOCK.DELETE(r.id));
+          toast.success('Riwayat stok berhasil dihapus');
+          loadStock();
+        } catch (err) {
+          toast.error(getErrorMessage(err));
+        }
+      },
+    });
   };
 
   const columns = [
@@ -112,6 +158,34 @@ export function StockPage() {
     { key: 'quantity', label: 'Jumlah', render: (r) => <span className="font-bold">{r.quantity} Galon</span> },
     { key: 'notes', label: 'Keterangan', render: (r) => r.notes || '-' },
     { key: 'created_by_name', label: 'Petugas', render: (r) => r.created_by_name || '-' },
+    ...(isOwner
+      ? [
+          {
+            key: 'actions',
+            label: 'Aksi',
+            render: (r) => (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openEdit(r)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-sky-50"
+                  title="Edit"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(r)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                  title="Hapus"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -199,7 +273,7 @@ export function StockPage() {
         />
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Update Stok Galon">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingId ? 'Edit Riwayat Stok Galon' : 'Update Stok Galon'}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <SelectField
             label="Jenis Mutasi"
