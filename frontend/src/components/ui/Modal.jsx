@@ -14,7 +14,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn !mt-0">
       <div className={`bg-white w-full ${maxWidth} rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col`}>
         <div className="flex items-start justify-between px-5 py-4 border-b border-slate-100">
           <div>
