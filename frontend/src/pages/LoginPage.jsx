@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Lock, User, Eye, EyeOff, Loader2, Download } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/utils/request';
 
@@ -12,6 +12,47 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(() => {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  });
+
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        toast.success('Zakihu Water sedang diinstall...');
+        setDeferredPrompt(null);
+      }
+      return;
+    }
+
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+    if (isIos) {
+      toast('Di iPhone/iPad: tekan ikon Share lalu pilih "Add to Home Screen"', { duration: 5000 });
+    } else {
+      toast('Buka menu browser (⋮) lalu pilih "Install Aplikasi / Add to Home screen"', { duration: 5000 });
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -111,6 +152,19 @@ export function LoginPage() {
           </div>
         </div>
       </div>
+
+      {/* Floating PWA Install Button */}
+      {!isInstalled && (
+        <button
+          type="button"
+          onClick={handleInstallPwa}
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 pl-2.5 pr-4 py-2 bg-white hover:bg-sky-50 text-slate-800 border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-all group"
+        >
+          <img src="/logo.png" alt="Logo Zakihu Water" className="w-7 h-7 object-contain shrink-0" />
+          <span className="text-xs font-bold text-slate-800">Install Aplikasi</span>
+          <Download className="w-3.5 h-3.5 text-brand-600 group-hover:translate-y-0.5 transition-transform" />
+        </button>
+      )}
     </div>
   );
 }
