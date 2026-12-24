@@ -1,28 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Droplets,
-  Wallet,
-  Receipt,
-  TrendingUp,
-  ShoppingCart,
-  Package,
-  Factory,
-  Cog,
-  Users,
-  FileBarChart2,
-  PiggyBank,
-  ShieldCheck,
-  Clock,
-  AlertTriangle,
-} from 'lucide-react';
+import { Clock, AlertTriangle } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatNumber, formatRupiah } from '@/utils/format';
 import { useAuth } from '@/hooks/useAuth';
 
 export function DashboardPage() {
-  const { isOwner } = useAuth();
+  const { user, isOwner } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,16 +30,20 @@ export function DashboardPage() {
   }, []);
 
   const menuGrid = [
-    { to: '/penjualan', label: 'Penjualan', icon: ShoppingCart, color: 'text-sky-600 bg-sky-50', show: true },
-    { to: '/keuangan', label: 'Keuangan', icon: Wallet, color: 'text-cyan-600 bg-cyan-50', show: true },
-    { to: '/stok-galon', label: 'Stok Galon', icon: Package, color: 'text-indigo-600 bg-indigo-50', show: true },
-    { to: '/produksi', label: 'Produksi', icon: Factory, color: 'text-teal-600 bg-teal-50', show: true },
-    { to: '/mesin-ro', label: 'Mesin RO', icon: Cog, color: 'text-blue-600 bg-blue-50', show: true },
-    { to: '/absensi', label: 'Absensi GPS', icon: Clock, color: 'text-emerald-600 bg-emerald-50', show: true },
-    { to: '/karyawan', label: 'Karyawan', icon: Users, color: 'text-violet-600 bg-violet-50', show: isOwner },
-    { to: '/laporan', label: 'Laporan', icon: FileBarChart2, color: 'text-amber-600 bg-amber-50', show: true },
-    { to: '/tabungan-cabang', label: 'Tabungan Cabang', icon: PiggyBank, color: 'text-pink-600 bg-pink-50', show: isOwner },
-    { to: '/pengawasan', label: 'Pengawasan', icon: ShieldCheck, color: 'text-slate-700 bg-slate-100', show: isOwner },
+    { to: '/penjualan', label: 'Penjualan', iconSrc: '/icons/penjualan.png', bg: 'from-sky-50 to-blue-50 border-sky-100', show: true },
+    { to: '/warung', label: 'Titip Galon', iconSrc: '/icons/warung.png', bg: 'from-blue-50 to-indigo-50 border-blue-200', show: true },
+    { to: '/poin', label: 'Poin & Reward', iconSrc: '/icons/poin.png', bg: 'from-amber-50 to-yellow-50 border-amber-200', show: true },
+    { to: '/keuangan', label: 'Keuangan', iconSrc: '/icons/keuangan.png', bg: 'from-amber-50 to-yellow-50 border-amber-100', show: true },
+    { to: '/stok-galon', label: 'Stok Galon', iconSrc: '/icons/stok.png', bg: 'from-indigo-50 to-blue-50 border-indigo-100', show: true },
+    { to: '/produksi', label: 'Produksi Air', iconSrc: '/icons/produksi.png', bg: 'from-teal-50 to-emerald-50 border-teal-100', show: true },
+    { to: '/mesin-ro', label: 'Mesin RO', iconSrc: '/icons/mesin.png', bg: 'from-blue-50 to-sky-50 border-blue-100', show: true },
+    { to: '/absensi', label: 'Absensi GPS', iconSrc: '/icons/absensi.png', bg: 'from-emerald-50 to-green-50 border-emerald-100', show: true },
+    { to: '/pelanggan', label: 'Pelanggan', iconSrc: '/icons/pelanggan.png', bg: 'from-cyan-50 to-sky-50 border-cyan-100', show: true },
+    { to: '/karyawan', label: 'Karyawan', iconSrc: '/icons/karyawan.png', bg: 'from-purple-50 to-fuchsia-50 border-purple-100', show: isOwner },
+    { to: '/laporan', label: 'Laporan', iconSrc: '/icons/laporan.png', bg: 'from-orange-50 to-amber-50 border-orange-100', show: true },
+    { to: '/tabungan-cabang', label: 'Tabungan Cabang', iconSrc: '/icons/tabungan.png', bg: 'from-pink-50 to-rose-50 border-pink-100', show: isOwner },
+    { to: '/pengawasan', label: 'Pengawasan', iconSrc: '/icons/pengawasan.png', bg: 'from-slate-50 to-gray-100 border-slate-200', show: isOwner },
+    { to: '/pengaturan', label: 'Atur Harga', iconSrc: '/icons/pengaturan.png', bg: 'from-slate-50 to-sky-50 border-slate-200', show: isOwner },
   ].filter((m) => m.show);
 
   if (loading) {
@@ -91,11 +80,13 @@ export function DashboardPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div className="space-y-5">
+      {/* Greeting Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900">
-            {isOwner ? 'Dashboard Pemilik' : 'Dashboard Operasional'}
+          <p className="text-xs font-medium text-slate-500">Assalamu&apos;alaikum,</p>
+          <h2 className="text-xl font-extrabold text-[#0B3B8C]">
+            {isOwner ? 'Dashboard Pemilik' : `Halo, ${user?.name}`}
           </h2>
           <p className="text-xs text-slate-500">
             Pantau kondisi {data?.settings?.depot_name || 'Zakihu Water'} secara real-time
@@ -103,118 +94,117 @@ export function DashboardPage() {
         </div>
         <Link
           to="/absensi"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors self-start"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#0B3B8C] to-[#0284C7] hover:opacity-95 text-white text-xs font-semibold rounded-xl shadow-md shadow-sky-600/20 transition-all self-start"
         >
           <Clock className="w-4 h-4" />
           Buka Absensi GPS
         </Link>
       </div>
 
-      {/* 4 KPI Cards matching client dashboard screenshot */}
+      {/* 4 Vibrant KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
-          <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-3">
-            <Droplets className="w-5 h-5" />
+        <div className="bg-gradient-to-br from-emerald-50 to-green-100/70 rounded-2xl p-4 sm:p-5 border border-emerald-200/80 shadow-xs">
+          <div className="flex items-center gap-2.5 mb-2">
+            <img src="/icons/absensi.png" alt="Galon Terjual" className="w-9 h-9 rounded-xl shadow-xs" />
+            <p className="text-xs font-semibold text-emerald-800 leading-tight">Terjual Hari Ini</p>
           </div>
           <p className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            {formatNumber(data?.gallonsToday)}
+            {formatNumber(data?.gallonsToday)} <span className="text-sm font-bold text-emerald-700">galon</span>
           </p>
-          <p className="text-xs text-slate-500 mt-1">Galon terjual hari ini</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-            <Wallet className="w-5 h-5" />
+        <div className="bg-gradient-to-br from-sky-50 to-blue-100/70 rounded-2xl p-4 sm:p-5 border border-sky-200/80 shadow-xs">
+          <div className="flex items-center gap-2.5 mb-2">
+            <img src="/icons/penjualan.png" alt="Omzet" className="w-9 h-9 rounded-xl shadow-xs" />
+            <p className="text-xs font-semibold text-[#0B3B8C] leading-tight">Omzet Hari Ini</p>
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">
-            {formatNumber(data?.revenueToday)}
+            {formatRupiah(data?.revenueToday)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Omzet hari ini (Rp)</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
-          <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-            <Receipt className="w-5 h-5" />
+        <div className="bg-gradient-to-br from-amber-50 to-orange-100/70 rounded-2xl p-4 sm:p-5 border border-amber-200/80 shadow-xs">
+          <div className="flex items-center gap-2.5 mb-2">
+            <img src="/icons/keuangan.png" alt="Pengeluaran" className="w-9 h-9 rounded-xl shadow-xs" />
+            <p className="text-xs font-semibold text-amber-900 leading-tight">Pengeluaran</p>
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">
-            {formatNumber(data?.expenseToday)}
+            {formatRupiah(data?.expenseToday)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Pengeluaran hari ini (Rp)</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
-          <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-3">
-            <TrendingUp className="w-5 h-5" />
+        <div className="bg-gradient-to-br from-cyan-50 to-teal-100/70 rounded-2xl p-4 sm:p-5 border border-cyan-200/80 shadow-xs">
+          <div className="flex items-center gap-2.5 mb-2">
+            <img src="/icons/laporan.png" alt="Sisa Kas" className="w-9 h-9 rounded-xl shadow-xs" />
+            <p className="text-xs font-semibold text-teal-900 leading-tight">Sisa Kas Hari Ini</p>
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">
-            {formatNumber(data?.cashToday)}
+            {formatRupiah(data?.cashToday)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Sisa kas hari ini (Rp)</p>
         </div>
       </div>
 
-      {/* Menu Pengelolaan Grid */}
-      <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-100 shadow-xs">
-        <h3 className="text-base font-bold text-slate-900 mb-4">Menu Pengelolaan</h3>
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-          {menuGrid.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-brand-200 hover:shadow-md transition-all text-center group"
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${item.color} group-hover:scale-105 transition-transform`}>
-                  <Icon className="w-5 h-5" />
-                </div>
-                <span className="text-xs font-semibold text-slate-700 leading-tight">{item.label}</span>
-              </Link>
-            );
-          })}
+      {/* Menu Pengelolaan Grid with Colorful PNG Icons */}
+      <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-100 shadow-sm">
+        <h3 className="text-base font-extrabold text-slate-900 mb-4">Menu Pengelolaan</h3>
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          {menuGrid.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`flex flex-col items-center justify-center gap-2 p-3.5 rounded-2xl border bg-gradient-to-br ${item.bg} hover:shadow-md hover:-translate-y-0.5 transition-all text-center group`}
+            >
+              <img
+                src={item.iconSrc}
+                alt={item.label}
+                className="w-12 h-12 object-contain drop-shadow-sm group-hover:scale-105 transition-transform"
+              />
+              <span className="text-xs font-bold text-slate-800 leading-tight">{item.label}</span>
+            </Link>
+          ))}
         </div>
       </div>
 
-      {/* Status Ringkas: Stok Galon, Absensi, Mesin & Tabungan Cabang */}
+      {/* Status Ringkas */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs">
           <h4 className="text-sm font-bold text-slate-900 mb-3">Stok Galon Saat Ini</h4>
           <div className="grid grid-cols-2 gap-2.5 text-center">
-            <div className="p-3 rounded-xl bg-sky-50">
-              <p className="text-lg font-extrabold text-sky-700">{data?.stock?.filled_count || 0}</p>
-              <p className="text-[11px] text-sky-600 font-medium">Galon Isi</p>
+            <div className="p-3 rounded-xl bg-sky-50 border border-sky-100">
+              <p className="text-lg font-extrabold text-[#0B3B8C]">{data?.stock?.filled_count || 0}</p>
+              <p className="text-[11px] text-sky-700 font-semibold">Galon Isi</p>
             </div>
-            <div className="p-3 rounded-xl bg-slate-100">
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
               <p className="text-lg font-extrabold text-slate-700">{data?.stock?.empty_count || 0}</p>
-              <p className="text-[11px] text-slate-600 font-medium">Galon Kosong</p>
+              <p className="text-[11px] text-slate-600 font-semibold">Galon Kosong</p>
             </div>
-            <div className="p-3 rounded-xl bg-amber-50">
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-100">
               <p className="text-lg font-extrabold text-amber-700">{data?.stock?.damaged_count || 0}</p>
-              <p className="text-[11px] text-amber-600 font-medium">Rusak</p>
+              <p className="text-[11px] text-amber-700 font-semibold">Rusak</p>
             </div>
-            <div className="p-3 rounded-xl bg-rose-50">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-100">
               <p className="text-lg font-extrabold text-rose-700">{data?.stock?.lost_count || 0}</p>
-              <p className="text-[11px] text-rose-600 font-medium">Hilang</p>
+              <p className="text-[11px] text-rose-700 font-semibold">Hilang</p>
             </div>
           </div>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
           <div>
-            <h4 className="text-sm font-bold text-slate-900 mb-3">Absensi & Mesin Hari Ini</h4>
+            <h4 className="text-sm font-bold text-slate-900 mb-3">Absensi &amp; Mesin Hari Ini</h4>
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50">
-                <span className="text-slate-600">Karyawan Sudah Absen</span>
-                <span className="font-bold text-slate-900">
+              <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                <span className="text-slate-700 font-medium">Karyawan Sudah Absen</span>
+                <span className="font-extrabold text-emerald-700">
                   {data?.attendanceToday?.checkedIn || 0} / {data?.attendanceToday?.totalEmployees || 0}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50">
-                <span className="text-slate-600">Pengajuan Izin / Koreksi Pending</span>
-                <span className="font-bold text-amber-600">{data?.attendanceToday?.pendingRequests || 0}</span>
+              <div className="flex items-center justify-between text-xs p-3 rounded-xl bg-sky-50/70 border border-sky-100">
+                <span className="text-slate-700 font-medium">Izin / Koreksi Pending</span>
+                <span className="font-extrabold text-amber-600">{data?.attendanceToday?.pendingRequests || 0}</span>
               </div>
               {data?.machineNeedService > 0 && (
-                <div className="flex items-center gap-2 text-xs p-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
+                <div className="flex items-center gap-2 text-xs p-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{data.machineNeedService} mesin/filter perlu perawatan</span>
                 </div>
@@ -224,26 +214,26 @@ export function DashboardPage() {
         </div>
 
         {isOwner && (
-          <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
+          <div className="bg-gradient-to-br from-[#0B3B8C] to-[#0284C7] rounded-2xl p-5 text-white shadow-md flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-bold text-slate-900">Tabungan Cabang Baru</h4>
-                <span className="text-xs font-bold text-brand-600">{savingsPct}%</span>
+                <h4 className="text-sm font-bold text-sky-100">Tabungan Cabang Baru</h4>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-extrabold">{savingsPct}%</span>
               </div>
-              <p className="text-xl font-extrabold text-slate-900">{formatRupiah(data?.branchSavings)}</p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-2xl font-extrabold">{formatRupiah(data?.branchSavings)}</p>
+              <p className="text-xs text-sky-100 mt-0.5">
                 Target: {formatRupiah(data?.branchSavingsTarget)}
               </p>
-              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mt-3">
+              <div className="w-full h-2.5 bg-white/20 rounded-full overflow-hidden mt-3">
                 <div
-                  className="h-full bg-gradient-to-r from-brand-500 to-cyan-500 rounded-full transition-all"
+                  className="h-full bg-emerald-400 rounded-full transition-all"
                   style={{ width: `${savingsPct}%` }}
                 />
               </div>
             </div>
             <Link
               to="/tabungan-cabang"
-              className="mt-4 text-xs font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
+              className="mt-4 text-xs font-bold text-white hover:underline inline-flex items-center gap-1"
             >
               Kelola Tabungan Cabang →
             </Link>

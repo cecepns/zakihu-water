@@ -76,4 +76,19 @@ export const API_ENDPOINTS = {
   },
   REPORTS: '/reports',
   ACTIVITY_LOGS: '/activity-logs',
+  WARUNGS: {
+    LIST: '/warungs',
+    CREATE: '/warungs',
+    UPDATE: (id) => `/warungs/${id}`,
+    DELETE: (id) => `/warungs/${id}`,
+    TRANSACTIONS: '/warung-transactions',
+  },
+  POINTS: {
+    OVERVIEW: '/points/overview',
+    SETTINGS: '/points/settings',
+    REWARDS: '/points/rewards',
+    REWARD_DETAIL: (id) => `/points/rewards/${id}`,
+    REDEEM: '/points/redeem',
+    LOGS: '/points/logs',
+  },
 };

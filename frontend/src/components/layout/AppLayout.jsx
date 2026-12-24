@@ -9,6 +9,8 @@ import {
   Cog,
   Users,
   Contact,
+  Store,
+  Award,
   Clock,
   History,
   FileBarChart2,
@@ -22,6 +24,9 @@ import {
   ChevronRight,
   User,
   ChevronDown,
+  Plus,
+  Home,
+  ReceiptText,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -31,6 +36,7 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const profileRef = useRef(null);
 
   useEffect(() => {
@@ -48,6 +54,8 @@ export function AppLayout() {
     { to: '/absensi', label: 'Absensi GPS', icon: Clock, show: true },
     { to: '/riwayat-absensi', label: 'Riwayat Absensi', icon: History, show: true },
     { to: '/penjualan', label: 'Penjualan', icon: ShoppingCart, show: true },
+    { to: '/warung', label: 'Titip Galon Warung', icon: Store, show: true },
+    { to: '/poin', label: 'Poin & Reward', icon: Award, show: true },
     { to: '/pelanggan', label: 'Pelanggan', icon: Contact, show: true },
     { to: '/keuangan', label: 'Keuangan', icon: Wallet, show: true },
     { to: '/stok-galon', label: 'Stok Galon', icon: Package, show: true },
@@ -163,22 +171,24 @@ export function AppLayout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Navbar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between no-print">
+        <header className="sticky top-0 z-30 h-16 bg-gradient-to-r from-[#0B3B8C] via-[#0369A1] to-[#0284C7] text-white px-4 sm:px-6 flex items-center justify-between shadow-md no-print">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="p-2 -ml-2 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="p-2 -ml-2 rounded-xl text-white/90 hover:bg-white/15 lg:hidden"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 lg:hidden">
-              <img src="/logo.png" alt="Zakihu Water" className="w-7 h-7 object-contain" />
-              <span className="text-sm font-extrabold text-slate-900">ZAKIHU WATER</span>
+            <div className="flex items-center gap-2.5 lg:hidden">
+              <div className="w-8 h-8 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-xs">
+                <img src="/logo.png" alt="Zakihu Water" className="w-full h-full object-contain" />
+              </div>
+              <span className="text-sm font-extrabold tracking-tight text-white">ZAKIHU WATER</span>
             </div>
             <div className="hidden lg:block">
-              <p className="text-xs text-slate-500">Selamat datang kembali,</p>
-              <p className="text-sm font-bold text-slate-900">{user?.name}</p>
+              <p className="text-[11px] text-sky-100">Selamat datang kembali,</p>
+              <p className="text-sm font-bold text-white">{user?.name}</p>
             </div>
           </div>
 
@@ -186,20 +196,20 @@ export function AppLayout() {
             <button
               type="button"
               onClick={() => setProfileOpen((o) => !o)}
-              className="inline-flex items-center gap-2 p-1.5 pr-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-2 p-1 pr-2.5 rounded-full border border-white/25 bg-white/15 hover:bg-white/25 transition-colors"
               aria-label="Menu Profil"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full bg-white text-[#0B3B8C] flex items-center justify-center shadow-xs">
                 <User className="w-4 h-4" />
               </div>
-              <span className="hidden sm:inline text-xs font-semibold text-slate-700 max-w-[120px] truncate">
+              <span className="hidden sm:inline text-xs font-semibold text-white max-w-[120px] truncate">
                 {user?.name}
               </span>
-              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${profileOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-3.5 h-3.5 text-white/80 transition-transform ${profileOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {profileOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
+              <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 text-slate-800">
                 <div className="px-4 py-2.5 border-b border-slate-100">
                   <p className="text-xs font-bold text-slate-900 truncate">{user?.name}</p>
                   <p className="text-[11px] text-slate-500 truncate">
@@ -225,9 +235,116 @@ export function AppLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 pb-20 lg:pb-6 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        {/* Mobile Bottom Navigation with Center Floating + Button */}
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 h-16 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.06)] no-print">
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 w-16 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+                isActive ? 'text-[#0B3B8C]' : 'text-slate-500'
+              }`
+            }
+          >
+            <Home className="w-5 h-5" />
+            <span>Beranda</span>
+          </NavLink>
+
+          <NavLink
+            to="/penjualan"
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 w-16 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+                isActive ? 'text-[#0B3B8C]' : 'text-slate-500'
+              }`
+            }
+          >
+            <ReceiptText className="w-5 h-5" />
+            <span>Transaksi</span>
+          </NavLink>
+
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen((o) => !o)}
+            className="-mt-7 w-14 h-14 rounded-full bg-gradient-to-br from-[#0B3B8C] to-[#0284C7] text-white shadow-lg shadow-sky-700/30 border-4 border-white flex items-center justify-center active:scale-95 transition-transform"
+            aria-label="Aksi Cepat"
+          >
+            <Plus className={`w-7 h-7 transition-transform ${quickAddOpen ? 'rotate-45' : ''}`} />
+          </button>
+
+          <NavLink
+            to="/laporan"
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 w-16 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+                isActive ? 'text-[#0B3B8C]' : 'text-slate-500'
+              }`
+            }
+          >
+            <FileBarChart2 className="w-5 h-5" />
+            <span>Laporan</span>
+          </NavLink>
+
+          <button
+            type="button"
+            onClick={() => setProfileOpen((o) => !o)}
+            className={`flex flex-col items-center justify-center gap-0.5 w-16 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+              profileOpen ? 'text-[#0B3B8C]' : 'text-slate-500'
+            }`}
+          >
+            <User className="w-5 h-5" />
+            <span>Akun</span>
+          </button>
+        </nav>
+
+        {/* Quick Action Sheet from Center + Button */}
+        {quickAddOpen && (
+          <div className="lg:hidden fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs no-print" onClick={() => setQuickAddOpen(false)}>
+            <div
+              className="w-full max-w-md bg-white rounded-t-3xl p-5 pb-8 space-y-3 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-2" />
+              <p className="text-sm font-extrabold text-slate-900 text-center">Aksi Cepat</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => { setQuickAddOpen(false); navigate('/penjualan'); }}
+                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-sky-50 border border-sky-100 text-left"
+                >
+                  <img src="/icons/penjualan.png" alt="Penjualan" className="w-9 h-9 rounded-xl" />
+                  <span className="text-xs font-bold text-slate-800">Input Penjualan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setQuickAddOpen(false); navigate('/warung'); }}
+                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-blue-50 border border-blue-100 text-left"
+                >
+                  <img src="/icons/warung.png" alt="Warung" className="w-9 h-9 rounded-xl" />
+                  <span className="text-xs font-bold text-slate-800">Titip Galon Warung</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setQuickAddOpen(false); navigate('/absensi'); }}
+                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50 border border-emerald-100 text-left"
+                >
+                  <img src="/icons/absensi.png" alt="Absensi" className="w-9 h-9 rounded-xl" />
+                  <span className="text-xs font-bold text-slate-800">Absensi GPS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setQuickAddOpen(false); navigate('/keuangan'); }}
+                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-amber-50 border border-amber-100 text-left"
+                >
+                  <img src="/icons/keuangan.png" alt="Keuangan" className="w-9 h-9 rounded-xl" />
+                  <span className="text-xs font-bold text-slate-800">Catat Keuangan</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

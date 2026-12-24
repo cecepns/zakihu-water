@@ -17,6 +17,8 @@ import { ReportsPage } from '@/pages/ReportsPage';
 import { SavingsPage } from '@/pages/SavingsPage';
 import { MonitoringPage } from '@/pages/MonitoringPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { WarungPage } from '@/pages/WarungPage';
+import { PointsPage } from '@/pages/PointsPage';
 
 function ProtectedRoute({ children, ownerOnly = false }) {
   const { user, isOwner } = useAuth();
@@ -45,6 +47,8 @@ export default function App() {
             <Route path="riwayat-absensi" element={<AttendanceHistoryPage />} />
             <Route path="penjualan" element={<SalesPage />} />
             <Route path="pelanggan" element={<CustomersPage />} />
+            <Route path="warung" element={<WarungPage />} />
+            <Route path="poin" element={<PointsPage />} />
             <Route path="keuangan" element={<FinancesPage />} />
             <Route path="stok-galon" element={<StockPage />} />
             <Route path="produksi" element={<ProductionPage />} />

@@ -367,48 +367,48 @@ export function AttendancePage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-            <Clock className="w-5 h-5 text-brand-600" />
-            Absensi Karyawan (GPS & Selfie)
+          <h2 className="text-lg sm:text-xl font-extrabold text-[#0B3B8C] flex items-center gap-2">
+            <Clock className="w-5 h-5 text-brand-600 shrink-0" />
+            Absensi Karyawan
           </h2>
           <p className="text-xs text-slate-500">
-            Lokasi dibatasi radius {settings?.radius_meters || 150}m di area {settings?.depot_name || 'Depo Zakihu Water'}
+            Radius {settings?.radius_meters || 150}m di area {settings?.depot_name || 'Depo Zakihu Water'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <Link
             to="/riwayat-absensi"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-xs"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-xs"
           >
-            <History className="w-4 h-4 text-brand-600" />
-            Riwayat Absensi
+            <History className="w-4 h-4 text-brand-600 shrink-0" />
+            <span className="truncate">Riwayat</span>
           </Link>
           <button
             type="button"
             onClick={() => setReqModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-xl shadow-sm"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-xl shadow-sm"
           >
-            <FileCheck2 className="w-4 h-4" />
-            {isOwner ? 'Koreksi / Izin Karyawan' : 'Koreksi GPS / Ajukan Izin'}
+            <FileCheck2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">{isOwner ? 'Koreksi / Izin' : 'Izin / Koreksi'}</span>
           </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 no-print">
+      {/* Segmented Tabs */}
+      <div className={`grid ${isOwner ? 'grid-cols-3' : 'grid-cols-2'} sm:inline-flex p-1 bg-slate-200/70 rounded-2xl gap-1 no-print`}>
         {[
           { id: 'absensi', label: 'Absen Hari Ini' },
-          { id: 'koreksi', label: `Izin & Koreksi (${requests.filter((r) => r.status === 'pending').length})` },
-          ...(isOwner ? [{ id: 'pengaturan', label: 'Pengaturan Jam Kerja & GPS' }] : []),
+          { id: 'koreksi', label: `Izin (${requests.filter((r) => r.status === 'pending').length})` },
+          ...(isOwner ? [{ id: 'pengaturan', label: 'Pengaturan' }] : []),
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
               activeTab === tab.id
-                ? 'bg-brand-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                ? 'bg-white text-[#0B3B8C] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             {tab.label}
@@ -429,29 +429,31 @@ export function AttendancePage() {
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
-              <div>
-                <p className="text-sm font-bold text-slate-900">Status Kehadiran Hari Ini</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Jam kerja: {String(settings?.work_start_time || '08:00').slice(0, 5)}–{String(settings?.work_end_time || '17:00').slice(0, 5)} • Lokasi: {settings?.depot_name || 'Depo Zakihu Water'}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 mb-4">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900">Status Kehadiran</p>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {String(settings?.work_start_time || '08:00').slice(0, 5)}–{String(settings?.work_end_time || '17:00').slice(0, 5)} • {settings?.depot_name || 'Depo Zakihu Water'}
                 </p>
               </div>
-              <StatusBadge
-                status={todayRecord?.status || 'hadir'}
-                label={todayRecord ? todayRecord.status.toUpperCase() : 'SIAP ABSEN'}
-              />
+              <div className="shrink-0">
+                <StatusBadge
+                  status={todayRecord?.status || 'hadir'}
+                  label={todayRecord ? todayRecord.status.toUpperCase() : 'SIAP ABSEN'}
+                />
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+            <div className="grid grid-cols-2 gap-3 mb-4">
               <button
                 type="button"
                 disabled={!!todayRecord?.clock_in_time}
                 onClick={() => openClockModal('in')}
-                className="p-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-not-allowed flex flex-col items-center gap-2 transition-all"
+                className="p-4 sm:p-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-not-allowed flex flex-col items-center gap-1.5 transition-all"
               >
-                <LogIn className="w-7 h-7 text-emerald-600" />
-                <span className="text-sm font-extrabold text-slate-900">ABSEN MASUK</span>
-                <span className="px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                <LogIn className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600" />
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900">ABSEN MASUK</span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
                   {todayRecord?.clock_in_time ? formatTimeOnly(todayRecord.clock_in_time) : 'Belum absen'}
                 </span>
               </button>
@@ -460,11 +462,11 @@ export function AttendancePage() {
                 type="button"
                 disabled={!todayRecord?.clock_in_time || !!todayRecord?.clock_out_time}
                 onClick={() => openClockModal('out')}
-                className="p-5 rounded-2xl border-2 border-amber-200 bg-amber-50/60 hover:bg-amber-50 disabled:opacity-60 disabled:cursor-not-allowed flex flex-col items-center gap-2 transition-all"
+                className="p-4 sm:p-5 rounded-2xl border-2 border-amber-200 bg-amber-50/70 hover:bg-amber-50 disabled:opacity-60 disabled:cursor-not-allowed flex flex-col items-center gap-1.5 transition-all"
               >
-                <LogOut className="w-7 h-7 text-amber-600" />
-                <span className="text-sm font-extrabold text-slate-900">ABSEN PULANG</span>
-                <span className="px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                <LogOut className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" />
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900">ABSEN PULANG</span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700">
                   {todayRecord?.clock_out_time ? formatTimeOnly(todayRecord.clock_out_time) : 'Belum absen'}
                 </span>
               </button>

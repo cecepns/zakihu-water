@@ -8,6 +8,7 @@ export function DataTable({
   onRetry,
   emptyTitle = 'Belum ada data',
   emptyDescription = 'Data yang Anda cari belum tersedia.',
+  renderMobileCard = null,
 }) {
   if (loading) {
     return (
@@ -54,36 +55,46 @@ export function DataTable({
   }
 
   return (
-    <div className="overflow-x-auto -mx-4 sm:mx-0">
-      <div className="inline-block min-w-full align-middle">
-        <table className="min-w-full divide-y divide-slate-100">
-          <thead>
-            <tr className="bg-slate-50/80">
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  className={`px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap ${
-                    col.className || ''
-                  }`}
-                >
-                  {col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
-            {data.map((row, idx) => (
-              <tr key={row.id || idx} className="hover:bg-slate-50/70 transition-colors">
+    <>
+      {renderMobileCard && (
+        <div className="md:hidden space-y-3">
+          {data.map((row, idx) => (
+            <div key={row.id || idx}>{renderMobileCard(row, idx)}</div>
+          ))}
+        </div>
+      )}
+
+      <div className={`${renderMobileCard ? 'hidden md:block' : ''} overflow-x-auto -mx-4 sm:mx-0`}>
+        <div className="inline-block min-w-full align-middle">
+          <table className="min-w-full divide-y divide-slate-100">
+            <thead>
+              <tr className="bg-slate-50/80">
                 {columns.map((col) => (
-                  <td key={col.key} className={`px-4 py-3 text-sm text-slate-700 whitespace-nowrap ${col.cellClassName || ''}`}>
-                    {col.render ? col.render(row, idx) : row[col.key]}
-                  </td>
+                  <th
+                    key={col.key}
+                    className={`px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap ${
+                      col.className || ''
+                    }`}
+                  >
+                    {col.label}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {data.map((row, idx) => (
+                <tr key={row.id || idx} className="hover:bg-slate-50/70 transition-colors">
+                  {columns.map((col) => (
+                    <td key={col.key} className={`px-4 py-3 text-sm text-slate-700 whitespace-nowrap ${col.cellClassName || ''}`}>
+                      {col.render ? col.render(row, idx) : row[col.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

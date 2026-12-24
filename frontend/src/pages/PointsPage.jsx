@@ -1,0 +1,426 @@
+import { useEffect, useState, useCallback } from 'react';
+import toast from 'react-hot-toast';
+import { Award, Gift, Plus, Trash2, Settings, Star } from 'lucide-react';
+import { request, getErrorMessage } from '@/utils/request';
+import { API_ENDPOINTS } from '@/utils/endpoints';
+import { formatDateTime, formatNumber } from '@/utils/format';
+import { useAuth } from '@/hooks/useAuth';
+import { useDebounce } from '@/hooks/useDebounce';
+import { DataTable } from '@/components/ui/DataTable';
+import { Pagination } from '@/components/ui/Pagination';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { SelectField } from '@/components/ui/SelectField';
+import { DateRangePickerField } from '@/components/ui/DatePickerField';
+import { Modal } from '@/components/ui/Modal';
+import { confirmToast } from '@/components/ui/confirmToast';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+
+const LOG_TYPE_OPTIONS = [
+  { value: 'earn', label: 'Perolehan Poin (+)' },
+  { value: 'redeem', label: 'Penukaran Hadiah (-)' },
+  { value: 'adjust', label: 'Koreksi Poin' },
+];
+
+const LEVEL_STYLES = {
+  Bronze: 'from-amber-50 to-orange-50 border-amber-200 text-amber-800',
+  Silver: 'from-slate-50 to-gray-100 border-slate-300 text-slate-800',
+  Gold: 'from-yellow-50 to-amber-100 border-yellow-300 text-yellow-900',
+  Platinum: 'from-sky-50 to-indigo-100 border-sky-300 text-[#0B3B8C]',
+};
+
+export function PointsPage() {
+  const { isOwner } = useAuth();
+  const [activeTab, setActiveTab] = useState('poin'); // 'poin' | 'hadiah' | 'riwayat' | 'pengaturan'
+  const [overview, setOverview] = useState({ settings: null, rewards: [], warungs: [] });
+  const [loading, setLoading] = useState(true);
+
+  // Redeem Modal
+  const [redeemModal, setRedeemModal] = useState(null); // reward
+  const [redeemWarung, setRedeemWarung] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  // Reward CRUD Modal (Owner)
+  const [rewardModal, setRewardModal] = useState(false);
+  const [rewardForm, setRewardForm] = useState({ name: '', description: '', points_required: 1000 });
+
+  // Settings Form (Owner)
+  const [settingsForm, setSettingsForm] = useState(null);
+
+  // Logs Tab
+  const [logs, setLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState('');
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 350);
+  const [warungFilter, setWarungFilter] = useState(null);
+  const [typeFilter, setTypeFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await request.get(API_ENDPOINTS.POINTS.OVERVIEW);
+      setOverview(res.data || { settings: null, rewards: [], warungs: [] });
+      if (res.data?.settings) setSettingsForm(res.data.settings);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadLogs = useCallback(async () => {
+    setLogsLoading(true);
+    setLogsError('');
+    try {
+      const res = await request.get(API_ENDPOINTS.POINTS.LOGS, {
+        page,
+        limit,
+        search: debouncedSearch,
+        warung_id: warungFilter?.value || '',
+        type: typeFilter,
+        start_date: startDate,
+        end_date: endDate,
+      });
+      setLogs(res.data || []);
+      setPagination(res.pagination || { total: 0, totalPages: 1 });
+    } catch (err) {
+      setLogsError(getErrorMessage(err));
+    } finally {
+      setLogsLoading(false);
+    }
+  }, [page, limit, debouncedSearch, warungFilter, typeFilter, startDate, endDate]);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (activeTab === 'riwayat') loadLogs();
+  }, [activeTab, loadLogs]);
+
+  const loadWarungOptions = async (inputValue) => {
+    try {
+      const res = await request.get(API_ENDPOINTS.WARUNGS.LIST, { search: inputValue, limit: 20 });
+      return (res.data || []).map((w) => ({
+        value: w.id,
+        label: `${w.name} (${formatNumber(w.points_balance)} poin)`,
+      }));
+    } catch {
+      return [];
+    }
+  };
+
+  const handleRedeem = async (e) => {
+    e.preventDefault();
+    if (!redeemWarung?.value) {
+      toast.error('Pilih warung yang menukar poin');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await request.post(API_ENDPOINTS.POINTS.REDEEM, {
+        warung_id: redeemWarung.value,
+        reward_id: redeemModal.id,
+      });
+      toast.success(res.message);
+      setRedeemModal(null);
+      setRedeemWarung(null);
+      loadOverview();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateReward = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await request.post(API_ENDPOINTS.POINTS.REWARDS, rewardForm);
+      toast.success('Hadiah baru ditambahkan');
+      setRewardModal(false);
+      setRewardForm({ name: '', description: '', points_required: 1000 });
+      loadOverview();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteReward = (r) => {
+    confirmToast({
+      title: 'Hapus Hadiah?',
+      message: `Hadiah "${r.name}" akan dihapus dari katalog.`,
+      onConfirm: async () => {
+        try {
+          await request.delete(API_ENDPOINTS.POINTS.REWARD_DETAIL(r.id));
+          toast.success('Hadiah dihapus');
+          loadOverview();
+        } catch (err) {
+          toast.error(getErrorMessage(err));
+        }
+      },
+    });
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await request.put(API_ENDPOINTS.POINTS.SETTINGS, settingsForm);
+      toast.success('Pengaturan poin & promo disimpan');
+      loadOverview();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const logColumns = [
+    { key: 'created_at', label: 'Waktu', render: (r) => <span className="text-xs text-slate-600">{formatDateTime(r.created_at)}</span> },
+    { key: 'warung_name', label: 'Warung', render: (r) => <span className="font-bold text-slate-900">{r.warung_name}</span> },
+    { key: 'type', label: 'Tipe', render: (r) => <StatusBadge status={r.type === 'earn' ? 'hadir' : r.type === 'redeem' ? 'terlambat' : 'koreksi'} label={r.type.toUpperCase()} /> },
+    {
+      key: 'points',
+      label: 'Poin',
+      render: (r) => (
+        <span className={`font-extrabold ${r.points >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+          {r.points >= 0 ? `+${r.points}` : r.points}
+        </span>
+      ),
+    },
+    { key: 'description', label: 'Keterangan' },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-[#0B3B8C] flex items-center gap-2">
+            <Award className="w-5 h-5 text-amber-500" />
+            Zakihu Reward Points
+          </h2>
+          <p className="text-xs text-slate-500">
+            Sistem poin otomatis warung ({overview.settings?.points_per_gallon || 10} poin / galon terjual • Promo: {overview.settings?.promo_name || 'Reguler'} ×{overview.settings?.promo_multiplier || 1})
+          </p>
+        </div>
+        {isOwner && activeTab === 'hadiah' && (
+          <button
+            type="button"
+            onClick={() => setRewardModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#0B3B8C] to-[#0284C7] text-white text-xs font-semibold rounded-xl shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Hadiah
+          </button>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'poin', label: 'Poin & Level Warung' },
+          { id: 'hadiah', label: 'Tukar Hadiah' },
+          { id: 'riwayat', label: 'Riwayat Poin' },
+          ...(isOwner ? [{ id: 'pengaturan', label: 'Pengaturan Poin' }] : []),
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+              activeTab === t.id ? 'bg-[#0B3B8C] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'poin' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {loading ? (
+            <div className="h-40 bg-white rounded-2xl animate-pulse col-span-full" />
+          ) : (
+            overview.warungs.map((w) => {
+              const pct = w.nextMin ? Math.min(100, Math.round((w.lifetime_points / w.nextMin) * 100)) : 100;
+              return (
+                <div key={w.id} className={`rounded-2xl p-5 border bg-gradient-to-br ${LEVEL_STYLES[w.level] || LEVEL_STYLES.Bronze} shadow-xs`}>
+                  <div className="flex items-start justify-between mb-3">
+                    <div>
+                      <h3 className="font-extrabold text-base text-slate-900">{w.name}</h3>
+                      <p className="text-xs opacity-80">{w.owner_name || '-'}</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-white/80 shadow-xs">
+                      {w.level} {w.bonusPct > 0 ? `(+${w.bonusPct}%)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5 mb-2">
+                    <Star className="w-5 h-5 text-amber-500 fill-amber-400 self-center" />
+                    <span className="text-2xl font-extrabold text-slate-900">{formatNumber(w.points_balance)}</span>
+                    <span className="text-xs font-semibold text-slate-600">poin aktif</span>
+                  </div>
+                  <div className="w-full h-2 bg-white/70 rounded-full overflow-hidden">
+                    <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                  <p className="text-[11px] mt-1.5 opacity-80">
+                    Akumulasi: {formatNumber(w.lifetime_points)} {w.nextMin ? `/ ${formatNumber(w.nextMin)} poin` : '(Level Tertinggi)'}
+                  </p>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {activeTab === 'hadiah' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {overview.rewards.map((r) => (
+            <div key={r.id} className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
+              <div>
+                <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
+                  <Gift className="w-6 h-6" />
+                </div>
+                <h4 className="font-bold text-slate-900 text-sm">{r.name}</h4>
+                <p className="text-xs text-slate-500 mt-1">{r.description || '-'}</p>
+                <p className="text-base font-extrabold text-[#0B3B8C] mt-3">{formatNumber(r.points_required)} Poin</p>
+              </div>
+              <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRedeemModal(r);
+                    setRedeemWarung(null);
+                  }}
+                  className="flex-1 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl"
+                >
+                  Tukar Poin
+                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReward(r)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'riwayat' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari warung / hadiah..." />
+            <SelectField loadOptions={loadWarungOptions} value={warungFilter} onChange={(opt) => { setWarungFilter(opt); setPage(1); }} placeholder="Filter Warung..." isClearable />
+            <SelectField options={LOG_TYPE_OPTIONS} value={typeFilter} onChange={(v) => { setTypeFilter(v); setPage(1); }} placeholder="Semua Tipe" isClearable />
+            <DateRangePickerField
+              startDate={startDate}
+              endDate={endDate}
+              onChange={({ startDate: s, endDate: e }) => { setStartDate(s); setEndDate(e); setPage(1); }}
+              placeholder="Rentang tanggal"
+            />
+          </div>
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
+            <DataTable columns={logColumns} data={logs} loading={logsLoading} error={logsError} onRetry={loadLogs} />
+            <Pagination page={page} totalPages={pagination.totalPages} total={pagination.total} limit={limit} onPageChange={setPage} onLimitChange={(l) => { setLimit(l); setPage(1); }} />
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'pengaturan' && isOwner && settingsForm && (
+        <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-100 shadow-xs max-w-2xl space-y-4">
+          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Settings className="w-4 h-4 text-brand-600" />
+            Pengaturan Nilai Poin, Promo &amp; Level Warung
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Poin per Galon Terjual</label>
+              <input type="number" min="1" value={settingsForm.points_per_gallon} onChange={(e) => setSettingsForm((s) => ({ ...s, points_per_gallon: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Promo Multiplier (1 = Normal, 2 = 2x)</label>
+              <input type="number" step="0.5" min="1" value={settingsForm.promo_multiplier} onChange={(e) => setSettingsForm((s) => ({ ...s, promo_multiplier: e.target.value }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Nama Promo</label>
+              <input type="text" value={settingsForm.promo_name || ''} onChange={(e) => setSettingsForm((s) => ({ ...s, promo_name: e.target.value }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Min. Silver</label>
+              <input type="number" value={settingsForm.silver_min} onChange={(e) => setSettingsForm((s) => ({ ...s, silver_min: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Min. Gold</label>
+              <input type="number" value={settingsForm.gold_min} onChange={(e) => setSettingsForm((s) => ({ ...s, gold_min: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Min. Platinum</label>
+              <input type="number" value={settingsForm.platinum_min} onChange={(e) => setSettingsForm((s) => ({ ...s, platinum_min: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <button type="submit" disabled={saving} className="px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl">
+            {saving ? 'Menyimpan...' : 'Simpan Pengaturan Poin'}
+          </button>
+        </form>
+      )}
+
+      {/* Modal Tukar Hadiah */}
+      <Modal open={!!redeemModal} onClose={() => setRedeemModal(null)} title={`Tukar Hadiah: ${redeemModal?.name || ''}`}>
+        <form onSubmit={handleRedeem} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Dibutuhkan <strong>{formatNumber(redeemModal?.points_required)} poin</strong>. Pilih warung yang akan menukarkan poin:
+          </p>
+          <SelectField
+            label="Pilih Warung"
+            loadOptions={loadWarungOptions}
+            value={redeemWarung}
+            onChange={setRedeemWarung}
+            placeholder="Cari nama warung..."
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRedeemModal(null)} className="px-4 py-2.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Batal</button>
+            <button type="submit" disabled={saving} className="px-5 py-2.5 text-xs font-semibold text-white bg-brand-600 rounded-xl">{saving ? 'Memproses...' : 'Tukar Sekarang'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Tambah Hadiah */}
+      <Modal open={rewardModal} onClose={() => setRewardModal(false)} title="Tambah Hadiah Poin Baru">
+        <form onSubmit={handleCreateReward} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Nama Hadiah *</label>
+            <input type="text" value={rewardForm.name} onChange={(e) => setRewardForm((f) => ({ ...f, name: e.target.value }))} className="w-full h-[42px] px-3.5 text-sm border border-slate-200 rounded-xl" required />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Poin Dibutuhkan *</label>
+            <input type="number" min="1" value={rewardForm.points_required} onChange={(e) => setRewardForm((f) => ({ ...f, points_required: Number(e.target.value) }))} className="w-full h-[42px] px-3.5 text-sm border border-slate-200 rounded-xl" required />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Deskripsi</label>
+            <input type="text" value={rewardForm.description} onChange={(e) => setRewardForm((f) => ({ ...f, description: e.target.value }))} className="w-full h-[42px] px-3.5 text-sm border border-slate-200 rounded-xl" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRewardModal(false)} className="px-4 py-2.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Batal</button>
+            <button type="submit" disabled={saving} className="px-5 py-2.5 text-xs font-semibold text-white bg-brand-600 rounded-xl">Simpan Hadiah</button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

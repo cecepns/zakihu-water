@@ -2659,6 +2659,490 @@ app.delete('/api/attendance/:id', authenticate, requireOwner, async (req, res) =
 });
 
 
+// ==========================================
+// 14. SISTEM TITIP GALON WARUNG & POIN REWARD
+// ==========================================
+const computeWarungLevel = (lifetimePoints, settings) => {
+  const pts = Number(lifetimePoints || 0);
+  const silverMin = Number(settings?.silver_min ?? 1000);
+  const goldMin = Number(settings?.gold_min ?? 2500);
+  const platinumMin = Number(settings?.platinum_min ?? 5000);
+  if (pts >= platinumMin) return { level: 'Platinum', bonusPct: Number(settings?.platinum_bonus_pct ?? 30), nextMin: null };
+  if (pts >= goldMin) return { level: 'Gold', bonusPct: Number(settings?.gold_bonus_pct ?? 20), nextMin: platinumMin };
+  if (pts >= silverMin) return { level: 'Silver', bonusPct: Number(settings?.silver_bonus_pct ?? 10), nextMin: goldMin };
+  return { level: 'Bronze', bonusPct: 0, nextMin: silverMin };
+};
+
+app.get('/api/warungs', authenticate, async (req, res) => {
+  try {
+    const { page, limit, offset } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const { has_receivable } = req.query;
+
+    const conditions = [];
+    const params = [];
+    if (search) {
+      conditions.push('(name LIKE ? OR owner_name LIKE ? OR phone LIKE ? OR address LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    if (has_receivable === '1') {
+      conditions.push('receivable_balance > 0');
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM warungs ${where}`, params);
+    const [rows] = await pool.query(
+      `SELECT * FROM warungs ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    const [[summary]] = await pool.query(
+      `SELECT COUNT(*) AS total_warungs,
+              COALESCE(SUM(total_consigned), 0) AS total_consigned,
+              COALESCE(SUM(total_sold), 0) AS total_sold,
+              COALESCE(SUM(stock_filled), 0) AS total_stock_filled,
+              COALESCE(SUM(stock_empty), 0) AS total_stock_empty,
+              COALESCE(SUM(receivable_balance), 0) AS total_receivable
+       FROM warungs`
+    );
+    const [[ptSettings]] = await pool.query('SELECT * FROM point_settings WHERE id = 1');
+
+    const enriched = rows.map((w) => ({
+      ...w,
+      ...computeWarungLevel(w.lifetime_points, ptSettings),
+    }));
+
+    res.json({
+      success: true,
+      summary: {
+        totalWarungs: Number(summary.total_warungs),
+        totalConsigned: Number(summary.total_consigned),
+        totalSold: Number(summary.total_sold),
+        totalStockFilled: Number(summary.total_stock_filled),
+        totalStockEmpty: Number(summary.total_stock_empty),
+        totalReceivable: Number(summary.total_receivable),
+      },
+      data: enriched,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/warungs', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { name, owner_name = '', phone = '', address = '', latitude = null, longitude = null, price_per_gallon = 5000 } = req.body;
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, message: 'Nama warung wajib diisi' });
+    }
+    const [result] = await pool.query(
+      `INSERT INTO warungs (name, owner_name, phone, address, latitude, longitude, price_per_gallon)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [String(name).trim(), owner_name, phone, address, latitude || null, longitude || null, Number(price_per_gallon) || 5000]
+    );
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'CREATE',
+      module: 'warung',
+      targetId: result.insertId,
+      description: `Menambahkan mitra warung: ${name}`,
+    });
+    const [[created]] = await pool.query('SELECT * FROM warungs WHERE id = ?', [result.insertId]);
+    res.status(201).json({ success: true, data: created, message: 'Warung berhasil ditambahkan' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/warungs/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [[existing]] = await pool.query('SELECT * FROM warungs WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ success: false, message: 'Warung tidak ditemukan' });
+    const { name, owner_name, phone, address, latitude, longitude, price_per_gallon, is_active } = req.body;
+    await pool.query(
+      `UPDATE warungs SET name=?, owner_name=?, phone=?, address=?, latitude=?, longitude=?, price_per_gallon=?, is_active=? WHERE id=?`,
+      [
+        name ? String(name).trim() : existing.name,
+        owner_name ?? existing.owner_name,
+        phone ?? existing.phone,
+        address ?? existing.address,
+        latitude ?? existing.latitude,
+        longitude ?? existing.longitude,
+        price_per_gallon !== undefined ? Number(price_per_gallon) : existing.price_per_gallon,
+        is_active !== undefined ? Number(is_active) : existing.is_active,
+        id,
+      ]
+    );
+    const [[updated]] = await pool.query('SELECT * FROM warungs WHERE id = ?', [id]);
+    res.json({ success: true, data: updated, message: 'Data warung diperbarui' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/warungs/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM warungs WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: 'Warung berhasil dihapus' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Warung Transactions: titip | jual | bayar | kembali_kosong
+app.get('/api/warung-transactions', authenticate, async (req, res) => {
+  try {
+    const { page, limit, offset } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const { warung_id, type, start_date, end_date } = req.query;
+
+    const conditions = [];
+    const params = [];
+    if (search) {
+      conditions.push('(w.name LIKE ? OR t.notes LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`);
+    }
+    if (warung_id) {
+      conditions.push('t.warung_id = ?');
+      params.push(warung_id);
+    }
+    if (type) {
+      conditions.push('t.type = ?');
+      params.push(type);
+    }
+    if (start_date) {
+      conditions.push('t.transaction_date >= ?');
+      params.push(start_date);
+    }
+    if (end_date) {
+      conditions.push('t.transaction_date <= ?');
+      params.push(end_date);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM warung_transactions t JOIN warungs w ON t.warung_id = w.id ${where}`,
+      params
+    );
+    const [rows] = await pool.query(
+      `SELECT t.*, w.name AS warung_name, u.name AS created_by_name
+       FROM warung_transactions t
+       JOIN warungs w ON t.warung_id = w.id
+       LEFT JOIN users u ON t.created_by = u.id
+       ${where}
+       ORDER BY t.transaction_date DESC, t.id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    res.json({
+      success: true,
+      data: rows,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/warung-transactions', authenticate, async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const { warung_id, type, quantity = 0, paid_amount = 0, notes = '', transaction_date } = req.body;
+    if (!warung_id || !['titip', 'jual', 'bayar', 'kembali_kosong'].includes(type)) {
+      return res.status(400).json({ success: false, message: 'Warung dan jenis transaksi wajib valid' });
+    }
+    const [[warung]] = await conn.query('SELECT * FROM warungs WHERE id = ?', [warung_id]);
+    if (!warung) return res.status(404).json({ success: false, message: 'Warung tidak ditemukan' });
+
+    const qty = parseInt(quantity, 10) || 0;
+    const paid = parseFloat(paid_amount) || 0;
+    const dateStr = transaction_date || new Date().toISOString().slice(0, 10);
+    const price = Number(warung.price_per_gallon || 5000);
+    let totalAmount = 0;
+    let pointsEarned = 0;
+
+    await conn.beginTransaction();
+
+    if (type === 'titip') {
+      if (qty <= 0) throw new Error('Jumlah galon titipan minimal 1');
+      // Titip galon: stok warung bertambah, stok pusat berkurang, BELUM mendapat poin
+      await conn.query(
+        'UPDATE warungs SET stock_filled = stock_filled + ?, total_consigned = total_consigned + ? WHERE id = ?',
+        [qty, qty, warung_id]
+      );
+      await conn.query(
+        'UPDATE gallon_stock SET filled_count = GREATEST(0, filled_count - ?) WHERE id = 1',
+        [qty]
+      );
+    } else if (type === 'jual') {
+      if (qty <= 0) throw new Error('Jumlah galon terjual minimal 1');
+      if (warung.stock_filled < qty) {
+        throw new Error(`Stok galon titipan di ${warung.name} hanya tersisa ${warung.stock_filled} galon`);
+      }
+      totalAmount = qty * price;
+      const receivableDelta = totalAmount - paid;
+
+      // Hitung poin otomatis + bonus level + promo multiplier
+      const [[ptSettings]] = await conn.query('SELECT * FROM point_settings WHERE id = 1');
+      const { bonusPct } = computeWarungLevel(warung.lifetime_points, ptSettings);
+      const basePts = qty * Number(ptSettings?.points_per_gallon || 10);
+      const multiplier = Number(ptSettings?.promo_multiplier || 1);
+      pointsEarned = Math.round(basePts * multiplier * (1 + bonusPct / 100));
+
+      await conn.query(
+        `UPDATE warungs SET
+          stock_filled = stock_filled - ?,
+          stock_empty = stock_empty + ?,
+          total_sold = total_sold + ?,
+          receivable_balance = GREATEST(0, receivable_balance + ?),
+          points_balance = points_balance + ?,
+          lifetime_points = lifetime_points + ?
+         WHERE id = ?`,
+        [qty, qty, qty, receivableDelta, pointsEarned, pointsEarned, warung_id]
+      );
+
+      if (paid > 0) {
+        await conn.query(
+          `INSERT INTO finances (type, category, description, amount, payment_method, transaction_date, created_by)
+           VALUES ('masuk', 'Penjualan Warung', ?, ?, 'tunai', ?, ?)`,
+          [`Setoran penjualan ${warung.name} (${qty} galon)`, paid, dateStr, req.user.id]
+        );
+      }
+
+      if (pointsEarned > 0) {
+        await conn.query(
+          `INSERT INTO point_logs (warung_id, type, points, description, created_by)
+           VALUES (?, 'earn', ?, ?, ?)`,
+          [warung_id, pointsEarned, `Penjualan ${qty} galon (${ptSettings?.promo_name || 'Reguler'})`, req.user.id]
+        );
+      }
+    } else if (type === 'bayar') {
+      if (paid <= 0) throw new Error('Nominal pembayaran harus lebih dari 0');
+      totalAmount = paid;
+      await conn.query(
+        'UPDATE warungs SET receivable_balance = GREATEST(0, receivable_balance - ?) WHERE id = ?',
+        [paid, warung_id]
+      );
+      await conn.query(
+        `INSERT INTO finances (type, category, description, amount, payment_method, transaction_date, created_by)
+         VALUES ('masuk', 'Pelunasan Piutang Warung', ?, ?, 'tunai', ?, ?)`,
+        [`Bayar tagihan ${warung.name}`, paid, dateStr, req.user.id]
+      );
+    } else if (type === 'kembali_kosong') {
+      if (qty <= 0) throw new Error('Jumlah galon kosong kembali minimal 1');
+      // Galon kosong kembali: tidak mendapat poin tambahan
+      await conn.query(
+        'UPDATE warungs SET stock_empty = GREATEST(0, stock_empty - ?), total_empty_returned = total_empty_returned + ? WHERE id = ?',
+        [qty, qty, warung_id]
+      );
+      await conn.query('UPDATE gallon_stock SET empty_count = empty_count + ? WHERE id = 1', [qty]);
+    }
+
+    const [txRes] = await conn.query(
+      `INSERT INTO warung_transactions (warung_id, type, quantity, price_per_gallon, total_amount, paid_amount, points_earned, notes, transaction_date, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [warung_id, type, qty, price, totalAmount, paid, pointsEarned, notes, dateStr, req.user.id]
+    );
+
+    await conn.commit();
+
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'CREATE',
+      module: 'warung',
+      targetId: txRes.insertId,
+      description: `Transaksi warung ${warung.name} (${type}, qty ${qty}, bayar Rp ${paid.toLocaleString('id-ID')}, poin +${pointsEarned})`,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: type === 'jual' && pointsEarned > 0
+        ? `Penjualan dicatat! ${warung.name} mendapat +${pointsEarned} poin`
+        : 'Transaksi warung berhasil dicatat',
+    });
+  } catch (err) {
+    await conn.rollback();
+    res.status(400).json({ success: false, message: err.message });
+  } finally {
+    conn.release();
+  }
+});
+
+// Points Settings, Rewards, Redeem & Logs
+app.get('/api/points/overview', authenticate, async (req, res) => {
+  try {
+    const [[settings]] = await pool.query('SELECT * FROM point_settings WHERE id = 1');
+    const [rewards] = await pool.query('SELECT * FROM point_rewards ORDER BY points_required ASC');
+    const [warungs] = await pool.query('SELECT id, name, owner_name, points_balance, lifetime_points FROM warungs ORDER BY points_balance DESC');
+    const enrichedWarungs = warungs.map((w) => ({
+      ...w,
+      ...computeWarungLevel(w.lifetime_points, settings),
+    }));
+    res.json({
+      success: true,
+      data: { settings, rewards, warungs: enrichedWarungs },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/points/settings', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { points_per_gallon, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name } = req.body;
+    await pool.query(
+      `UPDATE point_settings SET
+        points_per_gallon = COALESCE(?, points_per_gallon),
+        silver_min = COALESCE(?, silver_min),
+        gold_min = COALESCE(?, gold_min),
+        platinum_min = COALESCE(?, platinum_min),
+        silver_bonus_pct = COALESCE(?, silver_bonus_pct),
+        gold_bonus_pct = COALESCE(?, gold_bonus_pct),
+        platinum_bonus_pct = COALESCE(?, platinum_bonus_pct),
+        promo_multiplier = COALESCE(?, promo_multiplier),
+        promo_name = COALESCE(?, promo_name)
+       WHERE id = 1`,
+      [points_per_gallon, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name]
+    );
+    const [[updated]] = await pool.query('SELECT * FROM point_settings WHERE id = 1');
+    res.json({ success: true, data: updated, message: 'Pengaturan poin berhasil disimpan' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/points/rewards', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { name, description = '', points_required } = req.body;
+    if (!name || !points_required || Number(points_required) <= 0) {
+      return res.status(400).json({ success: false, message: 'Nama hadiah dan poin wajib diisi' });
+    }
+    await pool.query('INSERT INTO point_rewards (name, description, points_required) VALUES (?, ?, ?)', [name, description, Number(points_required)]);
+    res.status(201).json({ success: true, message: 'Hadiah poin berhasil ditambahkan' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.put('/api/points/rewards/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    const { name, description, points_required, is_active } = req.body;
+    await pool.query(
+      'UPDATE point_rewards SET name=COALESCE(?, name), description=COALESCE(?, description), points_required=COALESCE(?, points_required), is_active=COALESCE(?, is_active) WHERE id=?',
+      [name, description, points_required, is_active, req.params.id]
+    );
+    res.json({ success: true, message: 'Hadiah berhasil diperbarui' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/points/rewards/:id', authenticate, requireOwner, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM point_rewards WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: 'Hadiah berhasil dihapus' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/points/redeem', authenticate, async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const { warung_id, reward_id } = req.body;
+    const [[warung]] = await conn.query('SELECT * FROM warungs WHERE id = ?', [warung_id]);
+    const [[reward]] = await conn.query('SELECT * FROM point_rewards WHERE id = ? AND is_active = 1', [reward_id]);
+    if (!warung || !reward) {
+      return res.status(404).json({ success: false, message: 'Warung atau hadiah tidak ditemukan' });
+    }
+    if (warung.points_balance < reward.points_required) {
+      return res.status(400).json({ success: false, message: `Poin ${warung.name} (${warung.points_balance}) belum cukup untuk menukar ${reward.name} (${reward.points_required} poin)` });
+    }
+
+    await conn.beginTransaction();
+    await conn.query('UPDATE warungs SET points_balance = points_balance - ? WHERE id = ?', [reward.points_required, warung_id]);
+    await conn.query(
+      `INSERT INTO point_logs (warung_id, type, points, reward_id, reward_name, description, created_by)
+       VALUES (?, 'redeem', ?, ?, ?, ?, ?)`,
+      [warung_id, -reward.points_required, reward.id, reward.name, `Tukar poin dengan ${reward.name}`, req.user.id]
+    );
+    await conn.commit();
+
+    await logActivity({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'REDEEM',
+      module: 'poin',
+      targetId: Number(warung_id),
+      description: `${warung.name} menukar ${reward.points_required} poin untuk ${reward.name}`,
+    });
+
+    res.json({ success: true, message: `${warung.name} berhasil menukar ${reward.name}!` });
+  } catch (err) {
+    await conn.rollback();
+    res.status(500).json({ success: false, message: err.message });
+  } finally {
+    conn.release();
+  }
+});
+
+app.get('/api/points/logs', authenticate, async (req, res) => {
+  try {
+    const { page, limit, offset } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const { warung_id, type, start_date, end_date } = req.query;
+
+    const conditions = [];
+    const params = [];
+    if (search) {
+      conditions.push('(w.name LIKE ? OR l.description LIKE ? OR l.reward_name LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    if (warung_id) {
+      conditions.push('l.warung_id = ?');
+      params.push(warung_id);
+    }
+    if (type) {
+      conditions.push('l.type = ?');
+      params.push(type);
+    }
+    if (start_date) {
+      conditions.push('DATE(l.created_at) >= ?');
+      params.push(start_date);
+    }
+    if (end_date) {
+      conditions.push('DATE(l.created_at) <= ?');
+      params.push(end_date);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM point_logs l JOIN warungs w ON l.warung_id = w.id ${where}`,
+      params
+    );
+    const [rows] = await pool.query(
+      `SELECT l.*, w.name AS warung_name, u.name AS created_by_name
+       FROM point_logs l
+       JOIN warungs w ON l.warung_id = w.id
+       LEFT JOIN users u ON l.created_by = u.id
+       ${where}
+       ORDER BY l.created_at DESC, l.id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    res.json({
+      success: true,
+      data: rows,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Global Error Handler
 app.use((err, req, res, next) => {
   console.error(err);

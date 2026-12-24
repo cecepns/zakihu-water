@@ -89,12 +89,24 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-cyan-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-8">
+    <div className="min-h-screen bg-gradient-to-b from-[#0B3B8C] via-[#0284C7] to-[#E0F2FE] flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      {/* Decorative water wave */}
+      <div className="absolute inset-x-0 bottom-0 pointer-events-none opacity-30">
+        <svg viewBox="0 0 1440 320" className="w-full h-auto">
+          <path
+            fill="#ffffff"
+            d="M0,192L48,181.3C96,171,192,149,288,160C384,171,480,213,576,224C672,235,768,213,864,186.7C960,160,1056,128,1152,133.3C1248,139,1344,181,1392,202.7L1440,224L1440,320L0,320Z"
+          />
+        </svg>
+      </div>
+
+      <div className="w-full max-w-md bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-white/60 p-6 sm:p-8 relative z-10">
         <div className="flex flex-col items-center text-center mb-6">
-          <img src="/logo.png" alt="Zakihu Water" className="w-24 h-24 object-contain mb-3" />
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">ZAKIHU WATER</h1>
-          <p className="text-xs text-slate-500 mt-1">Sistem Kontrol Depo Air & Absensi Karyawan</p>
+          <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-sky-50 to-white p-2 shadow-md border border-sky-100 flex items-center justify-center mb-3">
+            <img src="/logo.png" alt="Zakihu Water" className="w-full h-full object-contain" />
+          </div>
+          <h1 className="text-xl font-extrabold text-[#0B3B8C] tracking-tight">ZAKIHU WATER</h1>
+          <p className="text-xs text-slate-500 mt-1">Depo Air Minum RO &amp; Alkaline • Masuk ke Akun</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
