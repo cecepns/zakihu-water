@@ -145,17 +145,7 @@ export function LoginPage() {
       </div>
 
       {/* Floating PWA Install Button */}
-      {!isInstalled && (
-        <button
-          type="button"
-          onClick={handleInstallPwa}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 pl-2.5 pr-4 py-2 bg-white hover:bg-sky-50 text-slate-800 border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-all group"
-        >
-          <img src="/logo.png" alt="Logo Zakihu Water" className="w-7 h-7 object-contain shrink-0" />
-          <span className="text-xs font-bold text-slate-800">Install Aplikasi</span>
-          <Download className="w-3.5 h-3.5 text-brand-600 group-hover:translate-y-0.5 transition-transform" />
-        </button>
-      )}
+
     </div>
   );
 }
