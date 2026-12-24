@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, ShoppingCart } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatDate, formatRupiah, toYMD } from '@/utils/format';
+import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
 import { DataTable } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
@@ -48,6 +49,7 @@ const INITIAL_FORM = {
 };
 
 export function SalesPage() {
+  const { isOwner } = useAuth();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -97,6 +99,24 @@ export function SalesPage() {
       }));
     } catch {
       return [];
+    }
+  };
+
+  const handleCreateCustomer = async (inputName) => {
+    const cleanName = String(inputName || '').trim();
+    if (!cleanName) return;
+    try {
+      const res = await request.post(API_ENDPOINTS.CUSTOMERS.CREATE, { name: cleanName });
+      const created = res.data;
+      const newOption = { value: created.id, label: created.name, rawName: created.name };
+      setForm((f) => ({
+        ...f,
+        customerOption: newOption,
+        customer_name: created.name,
+      }));
+      toast.success(`Pelanggan "${created.name}" ditambahkan`);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
     }
   };
 
@@ -167,13 +187,15 @@ export function SalesPage() {
 
   const handleCancelSale = (row) => {
     confirmToast({
-      title: 'Batalkan Transaksi?',
-      message: `Transaksi ${row.invoice_no} (${row.quantity} galon) akan dibatalkan dan dicatat di pengawasan.`,
-      confirmText: 'Ya, Batalkan',
+      title: isOwner ? 'Hapus Transaksi Permanen?' : 'Batalkan Transaksi?',
+      message: isOwner
+        ? `Transaksi ${row.invoice_no} (${row.quantity} galon) akan dihapus permanen dari database.`
+        : `Transaksi ${row.invoice_no} (${row.quantity} galon) akan dibatalkan dan dicatat di pengawasan.`,
+      confirmText: isOwner ? 'Ya, Hapus' : 'Ya, Batalkan',
       onConfirm: async () => {
         try {
-          await request.delete(API_ENDPOINTS.SALES.DELETE(row.id));
-          toast.success('Transaksi dibatalkan');
+          const res = await request.delete(API_ENDPOINTS.SALES.DELETE(row.id));
+          toast.success(res.message || (isOwner ? 'Transaksi dihapus' : 'Transaksi dibatalkan'));
           loadSales();
         } catch (err) {
           toast.error(getErrorMessage(err));
@@ -236,21 +258,23 @@ export function SalesPage() {
       key: 'actions',
       label: 'Aksi',
       render: (r) =>
-        r.status !== 'dibatalkan' ? (
+        r.status !== 'dibatalkan' || isOwner ? (
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => openEdit(r)}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-sky-50"
-              title="Edit"
-            >
-              <Pencil className="w-4 h-4" />
-            </button>
+            {r.status !== 'dibatalkan' && (
+              <button
+                type="button"
+                onClick={() => openEdit(r)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-sky-50"
+                title="Edit"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleCancelSale(r)}
               className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-              title="Batalkan"
+              title={isOwner ? 'Hapus Permanen' : 'Batalkan'}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -359,6 +383,8 @@ export function SalesPage() {
           <SelectField
             label="Pelanggan"
             loadOptions={loadCustomerOptions}
+            onCreateOption={handleCreateCustomer}
+            formatCreateLabel={(val) => `+ Tambah pelanggan "${val}"`}
             value={form.customerOption}
             onChange={(opt) =>
               setForm((f) => ({

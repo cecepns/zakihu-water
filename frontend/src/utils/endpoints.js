@@ -10,6 +10,8 @@ export const API_ENDPOINTS = {
   CUSTOMERS: {
     LIST: '/customers',
     CREATE: '/customers',
+    UPDATE: (id) => `/customers/${id}`,
+    DELETE: (id) => `/customers/${id}`,
   },
   SALES: {
     LIST: '/sales',

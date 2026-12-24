@@ -429,6 +429,36 @@ app.post('/api/customers', authenticate, async (req, res) => {
   }
 });
 
+app.put('/api/customers/:id', authenticate, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [[existing]] = await pool.query('SELECT * FROM customers WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ success: false, message: 'Pelanggan tidak ditemukan' });
+    const { name, phone, address, notes } = req.body;
+    await pool.query(
+      'UPDATE customers SET name=?, phone=?, address=?, notes=? WHERE id=?',
+      [name ? String(name).trim() : existing.name, phone ?? existing.phone, address ?? existing.address, notes ?? existing.notes, id]
+    );
+    const [[updated]] = await pool.query('SELECT * FROM customers WHERE id = ?', [id]);
+    res.json({ success: true, data: updated, message: 'Data pelanggan diperbarui' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/api/customers/:id', authenticate, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (Number(id) === 1) {
+      return res.status(400).json({ success: false, message: 'Pelanggan Umum tidak dapat dihapus' });
+    }
+    await pool.query('DELETE FROM customers WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Pelanggan berhasil dihapus' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // ==========================================
 // 4. SALES (PENJUALAN GALON)
 // ==========================================
@@ -690,8 +720,33 @@ app.delete('/api/sales/:id', authenticate, async (req, res) => {
     if (!existing) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan' });
 
     await conn.beginTransaction();
-    await conn.query("UPDATE sales SET status = 'dibatalkan', updated_by = ? WHERE id = ?", [req.user.id, id]);
     await conn.query('DELETE FROM finances WHERE reference_sale_id = ?', [id]);
+
+    if (req.user.role === 'owner') {
+      if (existing.status !== 'dibatalkan') {
+        const qty = Number(existing.quantity || 0);
+        await conn.query(
+          'UPDATE gallon_stock SET filled_count = filled_count + ?, empty_count = GREATEST(0, empty_count - ?) WHERE id = 1',
+          [qty, qty]
+        );
+      }
+      await conn.query('DELETE FROM sales WHERE id = ?', [id]);
+      await conn.commit();
+
+      await logActivity({
+        userId: req.user.id,
+        userName: req.user.name,
+        action: 'DELETE',
+        module: 'penjualan',
+        targetId: Number(id),
+        description: `Menghapus permanen transaksi ${existing.invoice_no} (Rp ${Number(existing.total_amount).toLocaleString('id-ID')})`,
+        oldValue: existing,
+      });
+
+      return res.json({ success: true, message: 'Transaksi berhasil dihapus permanen' });
+    }
+
+    await conn.query("UPDATE sales SET status = 'dibatalkan', updated_by = ? WHERE id = ?", [req.user.id, id]);
     await conn.commit();
 
     await logActivity({

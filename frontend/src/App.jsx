@@ -5,6 +5,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/pages/LoginPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { SalesPage } from '@/pages/SalesPage';
+import { CustomersPage } from '@/pages/CustomersPage';
 import { FinancesPage } from '@/pages/FinancesPage';
 import { StockPage } from '@/pages/StockPage';
 import { ProductionPage } from '@/pages/ProductionPage';
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="absensi" element={<AttendancePage />} />
             <Route path="riwayat-absensi" element={<AttendanceHistoryPage />} />
             <Route path="penjualan" element={<SalesPage />} />
+            <Route path="pelanggan" element={<CustomersPage />} />
             <Route path="keuangan" element={<FinancesPage />} />
             <Route path="stok-galon" element={<StockPage />} />
             <Route path="produksi" element={<ProductionPage />} />

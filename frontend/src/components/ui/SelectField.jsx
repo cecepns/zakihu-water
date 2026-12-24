@@ -1,5 +1,6 @@
 import Select from 'react-select';
 import AsyncSelect from 'react-select/async';
+import AsyncCreatableSelect from 'react-select/async-creatable';
 
 const customStyles = {
   control: (base, state) => ({
@@ -48,10 +49,41 @@ export function SelectField({
   isClearable = false,
   isDisabled = false,
   loadOptions = null,
+  onCreateOption = null,
+  formatCreateLabel = (val) => `+ Tambah "${val}"`,
   defaultOptions = true,
   className = '',
   required = false,
 }) {
+  if (loadOptions && onCreateOption) {
+    return (
+      <div className={className}>
+        {label && (
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+            {label} {required && <span className="text-rose-500">*</span>}
+          </label>
+        )}
+        <AsyncCreatableSelect
+          cacheOptions
+          defaultOptions={defaultOptions}
+          loadOptions={loadOptions}
+          onCreateOption={onCreateOption}
+          formatCreateLabel={formatCreateLabel}
+          value={value}
+          onChange={onChange}
+          placeholder={placeholder}
+          isClearable={isClearable}
+          isDisabled={isDisabled}
+          styles={customStyles}
+          noOptionsMessage={({ inputValue }) =>
+            inputValue ? `Tidak ditemukan "${inputValue}"` : 'Ketik untuk mencari atau menambah...'
+          }
+          loadingMessage={() => 'Mencari data...'}
+        />
+      </div>
+    );
+  }
+
   if (loadOptions) {
     return (
       <div className={className}>
