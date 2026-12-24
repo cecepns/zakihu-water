@@ -12,36 +12,52 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [deferredPrompt, setDeferredPrompt] = useState(() => window.__pwaInstallPrompt || null);
   const [isInstalled, setIsInstalled] = useState(() => {
     return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   });
 
   useEffect(() => {
+    const syncPrompt = () => {
+      if (window.__pwaInstallPrompt) {
+        setDeferredPrompt(window.__pwaInstallPrompt);
+      }
+    };
     const handleBeforeInstall = (e) => {
       e.preventDefault();
+      window.__pwaInstallPrompt = e;
       setDeferredPrompt(e);
     };
     const handleAppInstalled = () => {
       setIsInstalled(true);
+      window.__pwaInstallPrompt = null;
       setDeferredPrompt(null);
+      toast.success('Zakihu Water berhasil diinstall!');
     };
 
+    window.addEventListener('pwa-prompt-available', syncPrompt);
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
     return () => {
+      window.removeEventListener('pwa-prompt-available', syncPrompt);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
   const handleInstallPwa = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        toast.success('Zakihu Water sedang diinstall...');
+    const promptEvent = deferredPrompt || window.__pwaInstallPrompt;
+    if (promptEvent) {
+      try {
+        await promptEvent.prompt();
+        const { outcome } = await promptEvent.userChoice;
+        window.__pwaInstallPrompt = null;
         setDeferredPrompt(null);
+        if (outcome === 'accepted') {
+          toast.success('Proses install dimulai, tunggu beberapa detik hingga selesai...');
+        }
+      } catch {
+        toast('Buka menu browser (⋮) lalu pilih "Install Aplikasi / Add to Home screen"', { duration: 5000 });
       }
       return;
     }
