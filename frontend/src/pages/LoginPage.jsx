@@ -72,11 +72,6 @@ export function LoginPage() {
     }
   };
 
-  const quickFill = (u) => {
-    setUsername(u);
-    setPassword('password123');
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-cyan-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-8">
@@ -131,26 +126,6 @@ export function LoginPage() {
             {loading ? 'Memproses...' : 'Masuk Aplikasi'}
           </button>
         </form>
-
-        <div className="mt-6 pt-5 border-t border-slate-100">
-          <p className="text-[11px] text-slate-500 text-center mb-2.5">Akun Demo Cepat (password: password123)</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => quickFill('pemilik')}
-              className="px-3 py-2 text-xs font-semibold rounded-xl bg-sky-50 text-brand-700 hover:bg-sky-100 border border-sky-100 transition-colors"
-            >
-              Pemilik (Admin)
-            </button>
-            <button
-              type="button"
-              onClick={() => quickFill('budi')}
-              className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-100 transition-colors"
-            >
-              Karyawan (Budi)
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* Floating PWA Install Button */}
