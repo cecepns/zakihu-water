@@ -26,6 +26,7 @@ export function DepotLocationMap({
   latitude,
   longitude,
   radiusMeters = 150,
+  showRadius = true,
   editable = true,
   onChange,
   userLocation = null,
@@ -63,15 +64,18 @@ export function DepotLocationMap({
       draggable: editable,
     }).addTo(map);
 
-    marker.bindPopup('<b>Titik Depo Zakihu Water</b><br/>Geser marker jika kurang akurat');
+    marker.bindPopup('<b>Titik Lokasi</b><br/>Geser marker jika kurang akurat');
 
-    const circle = L.circle([lat, lng], {
-      radius,
-      color: '#0284c7',
-      weight: 2,
-      fillColor: '#0ea5e9',
-      fillOpacity: 0.16,
-    }).addTo(map);
+    let circle = null;
+    if (showRadius) {
+      circle = L.circle([lat, lng], {
+        radius,
+        color: '#0284c7',
+        weight: 2,
+        fillColor: '#0ea5e9',
+        fillOpacity: 0.16,
+      }).addTo(map);
+    }
 
     if (editable) {
       marker.on('dragend', () => {
@@ -116,12 +120,14 @@ export function DepotLocationMap({
     const map = mapRef.current;
     const marker = markerRef.current;
     const circle = circleRef.current;
-    if (!map || !marker || !circle) return;
+    if (!map || !marker) return;
 
     const targetLatLng = L.latLng(lat, lng);
     marker.setLatLng(targetLatLng);
-    circle.setLatLng(targetLatLng);
-    circle.setRadius(radius);
+    if (circle) {
+      circle.setLatLng(targetLatLng);
+      circle.setRadius(radius);
+    }
     map.panTo(targetLatLng, { animate: true });
   }, [lat, lng, radius]);
 

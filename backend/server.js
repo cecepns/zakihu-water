@@ -230,6 +230,11 @@ app.get('/api/dashboard', authenticate, async (req, res) => {
        FROM sales WHERE status != 'dibatalkan' ORDER BY created_at DESC LIMIT 5`
     );
 
+    const [[ptSettings]] = await pool.query('SELECT point_limit FROM point_settings WHERE id = 1');
+    const ptLimit = Number(ptSettings?.point_limit || 1000);
+    const [[warungLimitReached]] = await pool.query('SELECT COUNT(*) AS cnt FROM warungs WHERE points_balance >= ?', [ptLimit]);
+    const [[custLimitReached]] = await pool.query('SELECT COUNT(*) AS cnt FROM customers WHERE id > 1 AND points_balance >= ?', [ptLimit]);
+
     const cashToday = Number(salesToday.revenue_today) - Number(expenseToday.expense_today);
     res.json({
       success: true,
@@ -244,6 +249,8 @@ app.get('/api/dashboard', authenticate, async (req, res) => {
         branchSavings: Number(savings.total_savings),
         branchSavingsTarget: Number(settings?.branch_savings_target || 25000000),
         machineNeedService: Number(machineAlert.need_service),
+        pointLimitReached: Number(warungLimitReached?.cnt || 0) + Number(custLimitReached?.cnt || 0),
+        pointLimit: ptLimit,
         attendanceToday: {
           checkedIn: Number(attendanceToday.checked_in || 0),
           lateCount: Number(attendanceToday.late_count || 0),
@@ -634,6 +641,31 @@ app.post('/api/sales', authenticate, async (req, res) => {
       [qty, `Penjualan ${invoiceNo}`, req.user.id, dateStr]
     );
 
+    // Award points to retail customer (excluding generic Pelanggan Umum id=1)
+    let pointsEarned = 0;
+    if (customer_id && Number(customer_id) !== 1) {
+      const [[cust]] = await conn.query('SELECT id, name, lifetime_points FROM customers WHERE id = ?', [customer_id]);
+      if (cust) {
+        const [[ptSettings]] = await conn.query('SELECT * FROM point_settings WHERE id = 1');
+        const { bonusPct } = computeWarungLevel(cust.lifetime_points, ptSettings);
+        const basePts = qty * Number(ptSettings?.points_per_gallon || 10);
+        const multiplier = Number(ptSettings?.promo_multiplier || 1);
+        pointsEarned = Math.round(basePts * multiplier * (1 + bonusPct / 100));
+
+        if (pointsEarned > 0) {
+          await conn.query(
+            'UPDATE customers SET points_balance = points_balance + ?, lifetime_points = lifetime_points + ? WHERE id = ?',
+            [pointsEarned, pointsEarned, cust.id]
+          );
+          await conn.query(
+            `INSERT INTO point_logs (customer_id, type, points, description, created_by)
+             VALUES (?, 'earn', ?, ?, ?)`,
+            [cust.id, pointsEarned, `Belanja ecer ${invoiceNo} (${qty} galon ${water_type})`, req.user.id]
+          );
+        }
+      }
+    }
+
     await conn.commit();
 
     await logActivity({
@@ -642,12 +674,19 @@ app.post('/api/sales', authenticate, async (req, res) => {
       action: 'CREATE',
       module: 'penjualan',
       targetId: saleRes.insertId,
-      description: `Input penjualan ${invoiceNo} (${qty} galon ${water_type} - Rp ${totalAmount.toLocaleString('id-ID')})`,
-      newValue: { invoiceNo, customer_name, water_type, qty, totalAmount },
+      description: `Input penjualan ${invoiceNo} (${qty} galon ${water_type} - Rp ${totalAmount.toLocaleString('id-ID')})${pointsEarned > 0 ? ` [+${pointsEarned} poin]` : ''}`,
+      newValue: { invoiceNo, customer_name, water_type, qty, totalAmount, pointsEarned },
     });
 
     const [[created]] = await pool.query('SELECT * FROM sales WHERE id = ?', [saleRes.insertId]);
-    res.status(201).json({ success: true, data: created, message: 'Transaksi penjualan berhasil disimpan' });
+    res.status(201).json({
+      success: true,
+      data: created,
+      pointsEarned,
+      message: pointsEarned > 0
+        ? `Penjualan disimpan! ${customer_name} mendapat +${pointsEarned} poin`
+        : 'Transaksi penjualan berhasil disimpan',
+    });
   } catch (err) {
     await conn.rollback();
     res.status(500).json({ success: false, message: err.message });
@@ -2972,18 +3011,34 @@ app.post('/api/warung-transactions', authenticate, async (req, res) => {
 });
 
 // Points Settings, Rewards, Redeem & Logs
+const getPointLimitStatus = (pointsBalance, pointLimit) => {
+  const pts = Number(pointsBalance || 0);
+  const limit = Math.max(1, Number(pointLimit || 1000));
+  if (pts >= limit) return 'red';
+  if (pts >= limit * 0.7) return 'yellow';
+  return 'green';
+};
+
 app.get('/api/points/overview', authenticate, async (req, res) => {
   try {
     const [[settings]] = await pool.query('SELECT * FROM point_settings WHERE id = 1');
+    const ptLimit = Number(settings?.point_limit || 1000);
     const [rewards] = await pool.query('SELECT * FROM point_rewards ORDER BY points_required ASC');
     const [warungs] = await pool.query('SELECT id, name, owner_name, points_balance, lifetime_points FROM warungs ORDER BY points_balance DESC');
+    const [customers] = await pool.query('SELECT id, name, phone, points_balance, lifetime_points FROM customers WHERE id > 1 ORDER BY points_balance DESC');
     const enrichedWarungs = warungs.map((w) => ({
       ...w,
       ...computeWarungLevel(w.lifetime_points, settings),
+      limitStatus: getPointLimitStatus(w.points_balance, ptLimit),
+    }));
+    const enrichedCustomers = customers.map((c) => ({
+      ...c,
+      ...computeWarungLevel(c.lifetime_points, settings),
+      limitStatus: getPointLimitStatus(c.points_balance, ptLimit),
     }));
     res.json({
       success: true,
-      data: { settings, rewards, warungs: enrichedWarungs },
+      data: { settings, rewards, warungs: enrichedWarungs, customers: enrichedCustomers },
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -2992,10 +3047,11 @@ app.get('/api/points/overview', authenticate, async (req, res) => {
 
 app.put('/api/points/settings', authenticate, requireOwner, async (req, res) => {
   try {
-    const { points_per_gallon, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name } = req.body;
+    const { points_per_gallon, point_limit, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name } = req.body;
     await pool.query(
       `UPDATE point_settings SET
         points_per_gallon = COALESCE(?, points_per_gallon),
+        point_limit = COALESCE(?, point_limit),
         silver_min = COALESCE(?, silver_min),
         gold_min = COALESCE(?, gold_min),
         platinum_min = COALESCE(?, platinum_min),
@@ -3005,7 +3061,7 @@ app.put('/api/points/settings', authenticate, requireOwner, async (req, res) => 
         promo_multiplier = COALESCE(?, promo_multiplier),
         promo_name = COALESCE(?, promo_name)
        WHERE id = 1`,
-      [points_per_gallon, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name]
+      [points_per_gallon, point_limit, silver_min, gold_min, platinum_min, silver_bonus_pct, gold_bonus_pct, platinum_bonus_pct, promo_multiplier, promo_name]
     );
     const [[updated]] = await pool.query('SELECT * FROM point_settings WHERE id = 1');
     res.json({ success: true, data: updated, message: 'Pengaturan poin berhasil disimpan' });
@@ -3052,22 +3108,64 @@ app.delete('/api/points/rewards/:id', authenticate, requireOwner, async (req, re
 app.post('/api/points/redeem', authenticate, async (req, res) => {
   const conn = await pool.getConnection();
   try {
-    const { warung_id, reward_id } = req.body;
-    const [[warung]] = await conn.query('SELECT * FROM warungs WHERE id = ?', [warung_id]);
-    const [[reward]] = await conn.query('SELECT * FROM point_rewards WHERE id = ? AND is_active = 1', [reward_id]);
-    if (!warung || !reward) {
-      return res.status(404).json({ success: false, message: 'Warung atau hadiah tidak ditemukan' });
-    }
-    if (warung.points_balance < reward.points_required) {
-      return res.status(400).json({ success: false, message: `Poin ${warung.name} (${warung.points_balance}) belum cukup untuk menukar ${reward.name} (${reward.points_required} poin)` });
+    const { warung_id = null, customer_id = null, reward_id = null, cashback_mode = false } = req.body;
+    const [[settings]] = await conn.query('SELECT point_limit FROM point_settings WHERE id = 1');
+    const ptLimit = Number(settings?.point_limit || 1000);
+
+    let reward = null;
+    if (reward_id) {
+      [[reward]] = await conn.query('SELECT * FROM point_rewards WHERE id = ? AND is_active = 1', [reward_id]);
+      if (!reward) return res.status(404).json({ success: false, message: 'Hadiah tidak ditemukan' });
+    } else if (!cashback_mode) {
+      return res.status(400).json({ success: false, message: 'Pilih hadiah atau mode cashback' });
     }
 
+    const requiredPts = reward ? Number(reward.points_required) : ptLimit;
+    const label = reward ? reward.name : 'Cashback Limit Poin';
+
+    if (customer_id) {
+      const [[cust]] = await conn.query('SELECT * FROM customers WHERE id = ?', [customer_id]);
+      if (!cust) return res.status(404).json({ success: false, message: 'Pelanggan tidak ditemukan' });
+      if (cust.points_balance < requiredPts) {
+        return res.status(400).json({ success: false, message: `Poin ${cust.name} (${cust.points_balance}) belum mencapai ${requiredPts} poin` });
+      }
+      const oldPts = Number(cust.points_balance);
+      await conn.beginTransaction();
+      // Reset poin ke 0 (poin lama dihapus / mulai dari awal setelah cashback diberikan)
+      await conn.query('UPDATE customers SET points_balance = 0, lifetime_points = 0 WHERE id = ?', [customer_id]);
+      await conn.query(
+        `INSERT INTO point_logs (customer_id, type, points, reward_id, reward_name, description, created_by)
+         VALUES (?, 'redeem', ?, ?, ?, ?, ?)`,
+        [customer_id, -oldPts, reward?.id || null, label, `${label} diberikan — poin direset ke 0`, req.user.id]
+      );
+      await conn.commit();
+      await logActivity({
+        userId: req.user.id,
+        userName: req.user.name,
+        action: 'REDEEM',
+        module: 'poin',
+        targetId: Number(customer_id),
+        description: `Pelanggan ${cust.name} menerima ${label} (${oldPts} poin direset ke 0)`,
+      });
+      return res.json({ success: true, message: `${label} diberikan untuk ${cust.name}! Poin otomatis direset ke 0.` });
+    }
+
+    const [[warung]] = await conn.query('SELECT * FROM warungs WHERE id = ?', [warung_id]);
+    if (!warung) {
+      return res.status(404).json({ success: false, message: 'Warung atau pelanggan tidak ditemukan' });
+    }
+    if (warung.points_balance < requiredPts) {
+      return res.status(400).json({ success: false, message: `Poin ${warung.name} (${warung.points_balance}) belum mencapai ${requiredPts} poin` });
+    }
+
+    const oldPts = Number(warung.points_balance);
     await conn.beginTransaction();
-    await conn.query('UPDATE warungs SET points_balance = points_balance - ? WHERE id = ?', [reward.points_required, warung_id]);
+    // Reset poin ke 0 (poin lama dihapus / mulai dari awal setelah cashback diberikan)
+    await conn.query('UPDATE warungs SET points_balance = 0, lifetime_points = 0 WHERE id = ?', [warung_id]);
     await conn.query(
       `INSERT INTO point_logs (warung_id, type, points, reward_id, reward_name, description, created_by)
        VALUES (?, 'redeem', ?, ?, ?, ?, ?)`,
-      [warung_id, -reward.points_required, reward.id, reward.name, `Tukar poin dengan ${reward.name}`, req.user.id]
+      [warung_id, -oldPts, reward?.id || null, label, `${label} diberikan — poin direset ke 0`, req.user.id]
     );
     await conn.commit();
 
@@ -3077,10 +3175,10 @@ app.post('/api/points/redeem', authenticate, async (req, res) => {
       action: 'REDEEM',
       module: 'poin',
       targetId: Number(warung_id),
-      description: `${warung.name} menukar ${reward.points_required} poin untuk ${reward.name}`,
+      description: `${warung.name} menerima ${label} (${oldPts} poin direset ke 0)`,
     });
 
-    res.json({ success: true, message: `${warung.name} berhasil menukar ${reward.name}!` });
+    res.json({ success: true, message: `${label} diberikan untuk ${warung.name}! Poin otomatis direset ke 0.` });
   } catch (err) {
     await conn.rollback();
     res.status(500).json({ success: false, message: err.message });
@@ -3093,17 +3191,21 @@ app.get('/api/points/logs', authenticate, async (req, res) => {
   try {
     const { page, limit, offset } = parsePagination(req.query);
     const search = (req.query.search || '').trim();
-    const { warung_id, type, start_date, end_date } = req.query;
+    const { warung_id, customer_id, type, start_date, end_date } = req.query;
 
     const conditions = [];
     const params = [];
     if (search) {
-      conditions.push('(w.name LIKE ? OR l.description LIKE ? OR l.reward_name LIKE ?)');
+      conditions.push('(COALESCE(w.name, c.name) LIKE ? OR l.description LIKE ? OR l.reward_name LIKE ?)');
       params.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
     if (warung_id) {
       conditions.push('l.warung_id = ?');
       params.push(warung_id);
+    }
+    if (customer_id) {
+      conditions.push('l.customer_id = ?');
+      params.push(customer_id);
     }
     if (type) {
       conditions.push('l.type = ?');
@@ -3120,13 +3222,17 @@ app.get('/api/points/logs', authenticate, async (req, res) => {
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const [[{ total }]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM point_logs l JOIN warungs w ON l.warung_id = w.id ${where}`,
+      `SELECT COUNT(*) AS total FROM point_logs l LEFT JOIN warungs w ON l.warung_id = w.id LEFT JOIN customers c ON l.customer_id = c.id ${where}`,
       params
     );
     const [rows] = await pool.query(
-      `SELECT l.*, w.name AS warung_name, u.name AS created_by_name
+      `SELECT l.*,
+              COALESCE(w.name, c.name) AS member_name,
+              IF(l.warung_id IS NOT NULL, 'Warung', 'Pelanggan Ecer') AS member_type,
+              u.name AS created_by_name
        FROM point_logs l
-       JOIN warungs w ON l.warung_id = w.id
+       LEFT JOIN warungs w ON l.warung_id = w.id
+       LEFT JOIN customers c ON l.customer_id = c.id
        LEFT JOIN users u ON l.created_by = u.id
        ${where}
        ORDER BY l.created_at DESC, l.id DESC

@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS customers (
   phone VARCHAR(25) NULL,
   address TEXT NULL,
   notes VARCHAR(255) NULL,
+  points_balance INT NOT NULL DEFAULT 0,
+  lifetime_points INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -353,6 +355,7 @@ CREATE TABLE IF NOT EXISTS warung_transactions (
 CREATE TABLE IF NOT EXISTS point_settings (
   id INT PRIMARY KEY DEFAULT 1,
   points_per_gallon INT NOT NULL DEFAULT 10,
+  point_limit INT NOT NULL DEFAULT 1000,
   silver_min INT NOT NULL DEFAULT 1000,
   gold_min INT NOT NULL DEFAULT 2500,
   platinum_min INT NOT NULL DEFAULT 5000,
@@ -375,7 +378,8 @@ CREATE TABLE IF NOT EXISTS point_rewards (
 
 CREATE TABLE IF NOT EXISTS point_logs (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  warung_id INT NOT NULL,
+  warung_id INT NULL,
+  customer_id INT NULL,
   type ENUM('earn', 'redeem', 'adjust') NOT NULL,
   points INT NOT NULL,
   reward_id INT NULL,
@@ -384,6 +388,7 @@ CREATE TABLE IF NOT EXISTS point_logs (
   created_by INT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (warung_id) REFERENCES warungs(id) ON DELETE CASCADE,
+  FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE,
   FOREIGN KEY (reward_id) REFERENCES point_rewards(id) ON DELETE SET NULL,
   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 );

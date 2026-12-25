@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, AlertTriangle } from 'lucide-react';
+import { Clock, AlertTriangle, BellRing } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatNumber, formatRupiah } from '@/utils/format';
@@ -100,6 +100,27 @@ export function DashboardPage() {
           Buka Absensi GPS
         </Link>
       </div>
+
+      {/* Alarm Banner: Limit Poin Tercapai */}
+      {data?.pointLimitReached > 0 && (
+        <Link
+          to="/poin"
+          className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 hover:bg-rose-100/70 transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-rose-600 text-white animate-pulse shrink-0">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div className="text-xs">
+              <p className="font-extrabold text-sm">Alarm Limit Poin ({data.pointLimitReached} Siap Cashback)</p>
+              <p className="text-rose-700">
+                Ada {data.pointLimitReached} warung/pelanggan mencapai batas {formatNumber(data.pointLimit)} poin. Ketuk untuk beri cashback &amp; reset poin.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-rose-700 shrink-0">Lihat →</span>
+        </Link>
+      )}
 
       {/* 4 Vibrant KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

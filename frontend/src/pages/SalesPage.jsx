@@ -193,8 +193,8 @@ export function SalesPage() {
         await request.put(API_ENDPOINTS.SALES.UPDATE(editingId), payload);
         toast.success('Transaksi berhasil diperbarui');
       } else {
-        await request.post(API_ENDPOINTS.SALES.CREATE, payload);
-        toast.success('Transaksi penjualan berhasil disimpan');
+        const res = await request.post(API_ENDPOINTS.SALES.CREATE, payload);
+        toast.success(res.message || 'Transaksi penjualan berhasil disimpan');
       }
       setModalOpen(false);
       loadSales();

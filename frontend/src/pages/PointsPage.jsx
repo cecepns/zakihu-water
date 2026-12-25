@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { Award, Gift, Plus, Trash2, Settings, Star } from 'lucide-react';
+import { Award, Gift, Plus, Trash2, Settings, Star, BellRing, RotateCcw } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatDateTime, formatNumber } from '@/utils/format';
@@ -28,15 +28,46 @@ const LEVEL_STYLES = {
   Platinum: 'from-sky-50 to-indigo-100 border-sky-300 text-[#0B3B8C]',
 };
 
+const MEMBER_TYPE_OPTIONS = [
+  { value: 'warung', label: 'Mitra Warung' },
+  { value: 'customer', label: 'Pelanggan Ecer (Depo)' },
+];
+
+const LIMIT_BADGE = {
+  red: {
+    dot: 'bg-rose-500 animate-ping',
+    solidDot: 'bg-rose-600',
+    pill: 'bg-rose-100 text-rose-800 border-rose-300',
+    bar: 'bg-rose-500',
+    label: 'Limit Tercapai!',
+  },
+  yellow: {
+    dot: 'bg-amber-400',
+    solidDot: 'bg-amber-500',
+    pill: 'bg-amber-100 text-amber-800 border-amber-300',
+    bar: 'bg-amber-500',
+    label: 'Mendekati Limit',
+  },
+  green: {
+    dot: 'bg-emerald-500',
+    solidDot: 'bg-emerald-500',
+    pill: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    bar: 'bg-emerald-500',
+    label: 'Aman',
+  },
+};
+
 export function PointsPage() {
   const { isOwner } = useAuth();
   const [activeTab, setActiveTab] = useState('poin'); // 'poin' | 'hadiah' | 'riwayat' | 'pengaturan'
-  const [overview, setOverview] = useState({ settings: null, rewards: [], warungs: [] });
+  const [memberView, setMemberView] = useState('all'); // 'all' | 'warung' | 'customer'
+  const [overview, setOverview] = useState({ settings: null, rewards: [], warungs: [], customers: [] });
   const [loading, setLoading] = useState(true);
 
   // Redeem Modal
   const [redeemModal, setRedeemModal] = useState(null); // reward
-  const [redeemWarung, setRedeemWarung] = useState(null);
+  const [redeemType, setRedeemType] = useState('warung');
+  const [redeemTarget, setRedeemTarget] = useState(null);
   const [saving, setSaving] = useState(false);
 
   // Reward CRUD Modal (Owner)
@@ -64,7 +95,7 @@ export function PointsPage() {
     setLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.POINTS.OVERVIEW);
-      setOverview(res.data || { settings: null, rewards: [], warungs: [] });
+      setOverview(res.data || { settings: null, rewards: [], warungs: [], customers: [] });
       if (res.data?.settings) setSettingsForm(res.data.settings);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -115,27 +146,64 @@ export function PointsPage() {
     }
   };
 
+  const loadCustomerOptions = async (inputValue) => {
+    try {
+      const res = await request.get(API_ENDPOINTS.CUSTOMERS.LIST, { search: inputValue, limit: 20 });
+      return (res.data || [])
+        .filter((c) => c.id !== 1)
+        .map((c) => ({
+          value: c.id,
+          label: `${c.name} (${formatNumber(c.points_balance || 0)} poin)`,
+        }));
+    } catch {
+      return [];
+    }
+  };
+
   const handleRedeem = async (e) => {
     e.preventDefault();
-    if (!redeemWarung?.value) {
-      toast.error('Pilih warung yang menukar poin');
+    if (!redeemTarget?.value) {
+      toast.error(`Pilih ${redeemType === 'warung' ? 'warung' : 'pelanggan'} yang menukar poin`);
       return;
     }
     setSaving(true);
     try {
       const res = await request.post(API_ENDPOINTS.POINTS.REDEEM, {
-        warung_id: redeemWarung.value,
+        warung_id: redeemType === 'warung' ? redeemTarget.value : null,
+        customer_id: redeemType === 'customer' ? redeemTarget.value : null,
         reward_id: redeemModal.id,
       });
       toast.success(res.message);
       setRedeemModal(null);
-      setRedeemWarung(null);
+      setRedeemTarget(null);
       loadOverview();
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDirectCashback = (member) => {
+    confirmToast({
+      title: 'Beri Cashback & Reset Poin?',
+      message: `${member.name} memiliki ${formatNumber(member.points_balance)} poin. Setelah cashback diberikan, poin akan otomatis direset ke 0 (mulai dari awal).`,
+      confirmText: 'Ya, Beri Cashback & Reset',
+      onConfirm: async () => {
+        try {
+          const isWarung = member.memberType === 'Mitra Warung';
+          const res = await request.post(API_ENDPOINTS.POINTS.REDEEM, {
+            warung_id: isWarung ? member.id : null,
+            customer_id: !isWarung ? member.id : null,
+            cashback_mode: true,
+          });
+          toast.success(res.message);
+          loadOverview();
+        } catch (err) {
+          toast.error(getErrorMessage(err));
+        }
+      },
+    });
   };
 
   const handleCreateReward = async (e) => {
@@ -186,7 +254,16 @@ export function PointsPage() {
 
   const logColumns = [
     { key: 'created_at', label: 'Waktu', render: (r) => <span className="text-xs text-slate-600">{formatDateTime(r.created_at)}</span> },
-    { key: 'warung_name', label: 'Warung', render: (r) => <span className="font-bold text-slate-900">{r.warung_name}</span> },
+    {
+      key: 'member_name',
+      label: 'Penerima Poin',
+      render: (r) => (
+        <div>
+          <p className="font-bold text-slate-900">{r.member_name || r.warung_name || '-'}</p>
+          <span className="text-[11px] text-slate-500">{r.member_type || 'Warung'}</span>
+        </div>
+      ),
+    },
     { key: 'type', label: 'Tipe', render: (r) => <StatusBadge status={r.type === 'earn' ? 'hadir' : r.type === 'redeem' ? 'terlambat' : 'koreksi'} label={r.type.toUpperCase()} /> },
     {
       key: 'points',
@@ -209,7 +286,7 @@ export function PointsPage() {
             Zakihu Reward Points
           </h2>
           <p className="text-xs text-slate-500">
-            Sistem poin otomatis warung ({overview.settings?.points_per_gallon || 10} poin / galon terjual • Promo: {overview.settings?.promo_name || 'Reguler'} ×{overview.settings?.promo_multiplier || 1})
+            Sistem poin ({overview.settings?.points_per_gallon || 10} poin / galon • Limit Cashback: {formatNumber(overview.settings?.point_limit || 1000)} poin • Promo: {overview.settings?.promo_name || 'Reguler'} ×{overview.settings?.promo_multiplier || 1})
           </p>
         </div>
         {isOwner && activeTab === 'hadiah' && (
@@ -223,6 +300,25 @@ export function PointsPage() {
           </button>
         )}
       </div>
+
+      {/* Alarm Banner if any Warung or Customer reached point_limit */}
+      {[...(overview.warungs || []), ...(overview.customers || [])].some((m) => m.limitStatus === 'red') && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center gap-3 text-rose-900 shadow-xs">
+          <div className="p-2 rounded-xl bg-rose-600 text-white animate-pulse shrink-0">
+            <BellRing className="w-5 h-5" />
+          </div>
+          <div className="text-xs">
+            <p className="font-extrabold text-sm">Alarm Limit Poin Tercapai!</p>
+            <p className="text-rose-700 mt-0.5">
+              Ada{' '}
+              <strong>
+                {[...(overview.warungs || []), ...(overview.customers || [])].filter((m) => m.limitStatus === 'red').length} mitra/pelanggan
+              </strong>{' '}
+              bertanda <strong>Merah</strong> yang sudah mencapai batas {formatNumber(overview.settings?.point_limit || 1000)} poin dan siap diberikan Cashback / Hadiah.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -246,38 +342,88 @@ export function PointsPage() {
       </div>
 
       {activeTab === 'poin' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {loading ? (
-            <div className="h-40 bg-white rounded-2xl animate-pulse col-span-full" />
-          ) : (
-            overview.warungs.map((w) => {
-              const pct = w.nextMin ? Math.min(100, Math.round((w.lifetime_points / w.nextMin) * 100)) : 100;
-              return (
-                <div key={w.id} className={`rounded-2xl p-5 border bg-gradient-to-br ${LEVEL_STYLES[w.level] || LEVEL_STYLES.Bronze} shadow-xs`}>
-                  <div className="flex items-start justify-between mb-3">
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'all', label: 'Semua' },
+              { id: 'warung', label: `Mitra Warung (${overview.warungs?.length || 0})` },
+              { id: 'customer', label: `Pelanggan Ecer Depo (${overview.customers?.length || 0})` },
+            ].map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setMemberView(v.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                  memberView === v.id ? 'bg-sky-100 text-[#0B3B8C] border border-sky-200' : 'bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {loading ? (
+              <div className="h-40 bg-white rounded-2xl animate-pulse col-span-full" />
+            ) : (
+              [
+                ...(memberView !== 'customer'
+                  ? (overview.warungs || []).map((w) => ({ ...w, memberType: 'Mitra Warung', sub: w.owner_name || '-' }))
+                  : []),
+                ...(memberView !== 'warung'
+                  ? (overview.customers || []).map((c) => ({ ...c, memberType: 'Pelanggan Ecer', sub: c.phone || 'Belanja di Depo' }))
+                  : []),
+              ].map((m) => {
+                const limitVal = Number(overview.settings?.point_limit || 1000);
+                const limitPct = Math.min(100, Math.round((m.points_balance / limitVal) * 100));
+                const badge = LIMIT_BADGE[m.limitStatus || 'green'];
+                return (
+                  <div key={`${m.memberType}-${m.id}`} className={`rounded-2xl p-5 border bg-gradient-to-br ${LEVEL_STYLES[m.level] || LEVEL_STYLES.Bronze} shadow-xs flex flex-col justify-between`}>
                     <div>
-                      <h3 className="font-extrabold text-base text-slate-900">{w.name}</h3>
-                      <p className="text-xs opacity-80">{w.owner_name || '-'}</p>
+                      <div className="flex items-start justify-between mb-3 gap-2">
+                        <div>
+                          <span className="inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-white/70 text-slate-700 mb-1">
+                            {m.memberType} • {m.level}
+                          </span>
+                          <h3 className="font-extrabold text-base text-slate-900">{m.name}</h3>
+                          <p className="text-xs opacity-80">{m.sub}</p>
+                        </div>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border shrink-0 ${badge.pill}`}>
+                          <span className="relative flex h-2.5 w-2.5">
+                            {m.limitStatus === 'red' && (
+                              <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${badge.dot}`} />
+                            )}
+                            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${badge.solidDot}`} />
+                          </span>
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline gap-1.5 mb-2">
+                        <Star className="w-5 h-5 text-amber-500 fill-amber-400 self-center" />
+                        <span className="text-2xl font-extrabold text-slate-900">{formatNumber(m.points_balance)}</span>
+                        <span className="text-xs font-semibold text-slate-600">/ {formatNumber(limitVal)} poin</span>
+                      </div>
+                      <div className="w-full h-2.5 bg-white/70 rounded-full overflow-hidden">
+                        <div className={`h-full rounded-full transition-all ${badge.bar}`} style={{ width: `${limitPct}%` }} />
+                      </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-white/80 shadow-xs">
-                      {w.level} {w.bonusPct > 0 ? `(+${w.bonusPct}%)` : ''}
-                    </span>
+
+                    {m.limitStatus === 'red' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDirectCashback(m)}
+                        className="mt-4 w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Beri Cashback &amp; Reset Poin ke 0
+                      </button>
+                    )}
                   </div>
-                  <div className="flex items-baseline gap-1.5 mb-2">
-                    <Star className="w-5 h-5 text-amber-500 fill-amber-400 self-center" />
-                    <span className="text-2xl font-extrabold text-slate-900">{formatNumber(w.points_balance)}</span>
-                    <span className="text-xs font-semibold text-slate-600">poin aktif</span>
-                  </div>
-                  <div className="w-full h-2 bg-white/70 rounded-full overflow-hidden">
-                    <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
-                  </div>
-                  <p className="text-[11px] mt-1.5 opacity-80">
-                    Akumulasi: {formatNumber(w.lifetime_points)} {w.nextMin ? `/ ${formatNumber(w.nextMin)} poin` : '(Level Tertinggi)'}
-                  </p>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
@@ -298,7 +444,8 @@ export function PointsPage() {
                   type="button"
                   onClick={() => {
                     setRedeemModal(r);
-                    setRedeemWarung(null);
+                    setRedeemType('warung');
+                    setRedeemTarget(null);
                   }}
                   className="flex-1 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl"
                 >
@@ -345,10 +492,14 @@ export function PointsPage() {
             <Settings className="w-4 h-4 text-brand-600" />
             Pengaturan Nilai Poin, Promo &amp; Level Warung
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Poin per Galon Terjual</label>
               <input type="number" min="1" value={settingsForm.points_per_gallon} onChange={(e) => setSettingsForm((s) => ({ ...s, points_per_gallon: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Batas Limit Poin (Alarm Cashback)</label>
+              <input type="number" min="10" value={settingsForm.point_limit || 1000} onChange={(e) => setSettingsForm((s) => ({ ...s, point_limit: Number(e.target.value) }))} className="w-full h-[42px] px-3 text-sm border border-slate-200 rounded-xl" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Promo Multiplier (1 = Normal, 2 = 2x)</label>
@@ -383,14 +534,25 @@ export function PointsPage() {
       <Modal open={!!redeemModal} onClose={() => setRedeemModal(null)} title={`Tukar Hadiah: ${redeemModal?.name || ''}`}>
         <form onSubmit={handleRedeem} className="space-y-4">
           <p className="text-xs text-slate-600">
-            Dibutuhkan <strong>{formatNumber(redeemModal?.points_required)} poin</strong>. Pilih warung yang akan menukarkan poin:
+            Dibutuhkan <strong>{formatNumber(redeemModal?.points_required)} poin</strong>. Pilih penerima yang menukarkan poin:
           </p>
           <SelectField
-            label="Pilih Warung"
-            loadOptions={loadWarungOptions}
-            value={redeemWarung}
-            onChange={setRedeemWarung}
-            placeholder="Cari nama warung..."
+            label="Tipe Penerima"
+            options={MEMBER_TYPE_OPTIONS}
+            value={redeemType}
+            onChange={(v) => {
+              setRedeemType(v || 'warung');
+              setRedeemTarget(null);
+            }}
+            required
+          />
+          <SelectField
+            key={redeemType}
+            label={redeemType === 'warung' ? 'Pilih Warung' : 'Pilih Pelanggan Ecer'}
+            loadOptions={redeemType === 'warung' ? loadWarungOptions : loadCustomerOptions}
+            value={redeemTarget}
+            onChange={setRedeemTarget}
+            placeholder={redeemType === 'warung' ? 'Cari nama warung...' : 'Cari nama pelanggan...'}
             required
           />
           <div className="flex justify-end gap-2 pt-2">

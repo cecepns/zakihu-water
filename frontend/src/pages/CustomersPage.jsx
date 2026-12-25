@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Contact, Plus, Pencil, Trash2 } from 'lucide-react';
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
+import { formatNumber } from '@/utils/format';
 import { useDebounce } from '@/hooks/useDebounce';
 import { DataTable } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
@@ -108,6 +109,11 @@ export function CustomersPage() {
     { key: 'name', label: 'Nama Pelanggan', render: (r) => <span className="font-bold text-slate-900">{r.name}</span> },
     { key: 'phone', label: 'No. HP / WA', render: (r) => r.phone || '-' },
     { key: 'address', label: 'Alamat', render: (r) => r.address || '-', cellClassName: 'whitespace-normal max-w-xs' },
+    {
+      key: 'points_balance',
+      label: 'Poin Ecer',
+      render: (r) => (r.id === 1 ? '-' : <span className="font-bold text-amber-600">{formatNumber(r.points_balance || 0)} pts</span>),
+    },
     { key: 'notes', label: 'Catatan', render: (r) => r.notes || '-' },
     {
       key: 'actions',

@@ -4,6 +4,7 @@ import { Store, Plus, Pencil, Trash2, ArrowLeftRight, MapPin, ExternalLink } fro
 import { request, getErrorMessage } from '@/utils/request';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { formatDate, formatNumber, formatRupiah, toYMD } from '@/utils/format';
+import { getHighAccuracyPosition } from '@/utils/gps';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
 import { DataTable } from '@/components/ui/DataTable';
@@ -11,6 +12,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SelectField } from '@/components/ui/SelectField';
 import { DatePickerField, DateRangePickerField } from '@/components/ui/DatePickerField';
+import { DepotLocationMap } from '@/components/ui/DepotLocationMap';
 import { Modal } from '@/components/ui/Modal';
 import { confirmToast } from '@/components/ui/confirmToast';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -51,14 +53,16 @@ export function WarungPage() {
   const [warungModal, setWarungModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
   const [warungForm, setWarungForm] = useState({
     name: '',
     owner_name: '',
     phone: '',
     address: '',
     price_per_gallon: 5000,
-    latitude: '',
-    longitude: '',
+    latitude: -6.2,
+    longitude: 106.8166667,
   });
 
   // Consignment / Sales / Payment / Empty Return Modal
@@ -130,22 +134,38 @@ export function WarungPage() {
 
   const openCreateWarung = () => {
     setEditingId(null);
-    setWarungForm({ name: '', owner_name: '', phone: '', address: '', price_per_gallon: 5000, latitude: '', longitude: '' });
+    setGpsAccuracy(null);
+    setWarungForm({ name: '', owner_name: '', phone: '', address: '', price_per_gallon: 5000, latitude: -6.2, longitude: 106.8166667 });
     setWarungModal(true);
   };
 
   const openEditWarung = (r) => {
     setEditingId(r.id);
+    setGpsAccuracy(null);
     setWarungForm({
       name: r.name,
       owner_name: r.owner_name || '',
       phone: r.phone || '',
       address: r.address || '',
       price_per_gallon: Number(r.price_per_gallon || 5000),
-      latitude: r.latitude || '',
-      longitude: r.longitude || '',
+      latitude: r.latitude || -6.2,
+      longitude: r.longitude || 106.8166667,
     });
     setWarungModal(true);
+  };
+
+  const detectWarungGps = async () => {
+    setDetectingGps(true);
+    try {
+      const pos = await getHighAccuracyPosition({ maxWaitMs: 3500, targetAccuracy: 15 });
+      setWarungForm((f) => ({ ...f, latitude: pos.latitude, longitude: pos.longitude }));
+      setGpsAccuracy(pos.accuracy);
+      toast.success(`GPS warung terkunci (±${pos.accuracy}m)`);
+    } catch (err) {
+      toast.error(`Gagal mendeteksi GPS: ${err.message}`);
+    } finally {
+      setDetectingGps(false);
+    }
   };
 
   const handleSaveWarung = async (e) => {
@@ -425,7 +445,12 @@ export function WarungPage() {
       )}
 
       {/* Modal Tambah / Edit Warung (Owner) */}
-      <Modal open={warungModal} onClose={() => setWarungModal(false)} title={editingId ? 'Edit Mitra Warung' : 'Tambah Mitra Warung'}>
+      <Modal
+        open={warungModal}
+        onClose={() => setWarungModal(false)}
+        title={editingId ? 'Edit Mitra Warung' : 'Tambah Mitra Warung'}
+        maxWidth="max-w-2xl"
+      >
         <form onSubmit={handleSaveWarung} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -451,6 +476,58 @@ export function WarungPage() {
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Alamat Warung</label>
             <input type="text" value={warungForm.address} onChange={(e) => setWarungForm((f) => ({ ...f, address: e.target.value }))} className="w-full h-[42px] px-3.5 text-sm border border-slate-200 rounded-xl" />
           </div>
+
+          <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-100 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-bold text-sky-900">Titik Lokasi GPS Warung</span>
+                <p className="text-[11px] text-sky-700">
+                  Klik peta atau geser marker jika titik kurang sesuai
+                  {gpsAccuracy !== null && ` • Akurasi: ±${gpsAccuracy}m`}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={detectingGps}
+                onClick={detectWarungGps}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg disabled:opacity-60 shrink-0"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                {detectingGps ? 'Mengunci GPS...' : 'Ambil GPS Presisi'}
+              </button>
+            </div>
+            <DepotLocationMap
+              latitude={warungForm.latitude}
+              longitude={warungForm.longitude}
+              showRadius={false}
+              editable
+              height="220px"
+              onChange={({ latitude, longitude }) => setWarungForm((f) => ({ ...f, latitude, longitude }))}
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Latitude</label>
+                <input
+                  type="number"
+                  step="0.0000001"
+                  value={warungForm.latitude}
+                  onChange={(e) => setWarungForm((f) => ({ ...f, latitude: e.target.value }))}
+                  className="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Longitude</label>
+                <input
+                  type="number"
+                  step="0.0000001"
+                  value={warungForm.longitude}
+                  onChange={(e) => setWarungForm((f) => ({ ...f, longitude: e.target.value }))}
+                  className="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setWarungModal(false)} className="px-4 py-2.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Batal</button>
             <button type="submit" disabled={saving} className="px-5 py-2.5 text-xs font-semibold text-white bg-brand-600 rounded-xl">{saving ? 'Menyimpan...' : 'Simpan Warung'}</button>
