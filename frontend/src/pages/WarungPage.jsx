@@ -266,12 +266,22 @@ export function WarungPage() {
       ),
     },
     {
-      key: 'stock',
-      label: 'Stok di Warung',
+      key: 'consigned',
+      label: 'Total Titipan',
       render: (r) => (
         <div className="text-xs">
-          <p>Isi Dititipkan: <strong className="text-[#0B3B8C]">{r.stock_filled} galon</strong></p>
-          <p>Kosong Blm Kembali: <strong className="text-amber-700">{r.stock_empty} galon</strong></p>
+          <p className="font-bold text-slate-900">{formatNumber(r.total_consigned)} Galon</p>
+          <p className="text-slate-500">Di warung: <strong>{Number(r.stock_filled || 0) + Number(r.stock_empty || 0)}</strong></p>
+        </div>
+      ),
+    },
+    {
+      key: 'stock',
+      label: 'Sisa Isi & Kosong (Laku)',
+      render: (r) => (
+        <div className="text-xs">
+          <p>Sisa Isi: <strong className="text-[#0B3B8C]">{r.stock_filled} galon</strong></p>
+          <p>Kosong (Laku): <strong className="text-amber-700">{r.stock_empty} galon</strong></p>
         </div>
       ),
     },
@@ -434,7 +444,76 @@ export function WarungPage() {
 
       {activeTab === 'warungs' ? (
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs">
-          <DataTable columns={columns} data={rows} loading={loading} error={error} onRetry={loadWarungs} />
+          <DataTable
+            columns={columns}
+            data={rows}
+            loading={loading}
+            error={error}
+            onRetry={loadWarungs}
+            renderMobileCard={(r) => (
+              <div className="p-4 rounded-2xl border border-slate-100 bg-slate-50/70 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-extrabold text-slate-900 text-sm">{r.name}</p>
+                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${LEVEL_COLORS[r.level] || LEVEL_COLORS.Bronze}`}>
+                        {r.level}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {r.owner_name || '-'} • {formatRupiah(r.price_per_gallon)}/galon
+                    </p>
+                  </div>
+                  <span className="text-xs font-extrabold text-amber-600">{formatNumber(r.points_balance)} pts</span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center bg-white p-2.5 rounded-xl border border-slate-100 text-xs">
+                  <div>
+                    <p className="text-[10px] text-slate-500">Total Titipan</p>
+                    <p className="font-extrabold text-slate-900">{formatNumber(r.total_consigned)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-[#0B3B8C]">Sisa Isi</p>
+                    <p className="font-extrabold text-[#0B3B8C]">{r.stock_filled}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-amber-700">Kosong (Laku)</p>
+                    <p className="font-extrabold text-amber-700">{r.stock_empty}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span>
+                    Terjual: <strong className="text-emerald-700">{r.total_sold}</strong> • Di warung:{' '}
+                    <strong>{Number(r.stock_filled || 0) + Number(r.stock_empty || 0)}</strong>
+                  </span>
+                  <span className={Number(r.receivable_balance) > 0 ? 'font-bold text-rose-600' : 'text-slate-500'}>
+                    Piutang: {formatRupiah(r.receivable_balance)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-200/70">
+                  <button
+                    type="button"
+                    onClick={() => openTxModal(r, 'titip')}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-100 text-[#0B3B8C]"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" /> Catat
+                  </button>
+                  {isOwner && (
+                    <>
+                      <button type="button" onClick={() => openEditWarung(r)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700">
+                        Edit
+                      </button>
+                      <button type="button" onClick={() => handleDeleteWarung(r)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-600">
+                        Hapus
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          />
           <Pagination page={page} totalPages={pagination.totalPages} total={pagination.total} limit={limit} onPageChange={setPage} onLimitChange={(l) => { setLimit(l); setPage(1); }} />
         </div>
       ) : (
