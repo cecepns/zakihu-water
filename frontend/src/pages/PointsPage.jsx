@@ -320,20 +320,20 @@ export function PointsPage() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Segmented Tabs */}
+      <div className={`grid ${isOwner ? 'grid-cols-2 sm:inline-flex' : 'grid-cols-3 sm:inline-flex'} p-1 bg-slate-200/70 rounded-2xl gap-1`}>
         {[
-          { id: 'poin', label: 'Poin & Level Warung' },
+          { id: 'poin', label: 'Poin & Level' },
           { id: 'hadiah', label: 'Tukar Hadiah' },
           { id: 'riwayat', label: 'Riwayat Poin' },
-          ...(isOwner ? [{ id: 'pengaturan', label: 'Pengaturan Poin' }] : []),
+          ...(isOwner ? [{ id: 'pengaturan', label: 'Pengaturan' }] : []),
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-              activeTab === t.id ? 'bg-[#0B3B8C] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+              activeTab === t.id ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             {t.label}
@@ -343,18 +343,18 @@ export function PointsPage() {
 
       {activeTab === 'poin' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 sm:inline-flex p-1 bg-slate-100 rounded-xl gap-1">
             {[
               { id: 'all', label: 'Semua' },
-              { id: 'warung', label: `Mitra Warung (${overview.warungs?.length || 0})` },
-              { id: 'customer', label: `Pelanggan Ecer Depo (${overview.customers?.length || 0})` },
+              { id: 'warung', label: `Warung (${overview.warungs?.length || 0})` },
+              { id: 'customer', label: `Ecer (${overview.customers?.length || 0})` },
             ].map((v) => (
               <button
                 key={v.id}
                 type="button"
                 onClick={() => setMemberView(v.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
-                  memberView === v.id ? 'bg-sky-100 text-[#0B3B8C] border border-sky-200' : 'bg-white border border-slate-200 text-slate-600'
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all text-center truncate ${
+                  memberView === v.id ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600'
                 }`}
               >
                 {v.label}

@@ -363,25 +363,25 @@ export function ProductionPage() {
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Segmented Tabs */}
+      <div className="grid grid-cols-2 sm:inline-flex p-1 bg-slate-200/70 rounded-2xl gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('produksi')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            activeTab === 'produksi' ? 'bg-brand-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+            activeTab === 'produksi' ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Produksi Air Harian
+          Produksi Harian
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('meteran')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            activeTab === 'meteran' ? 'bg-brand-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+            activeTab === 'meteran' ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Meteran Depo (m³ → Liter)
+          Meteran Depo (m³)
         </button>
       </div>
 

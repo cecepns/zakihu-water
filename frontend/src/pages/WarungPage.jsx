@@ -392,13 +392,13 @@ export function WarungPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Segmented Tabs */}
+      <div className="grid grid-cols-2 sm:inline-flex p-1 bg-slate-200/70 rounded-2xl gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('warungs')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            activeTab === 'warungs' ? 'bg-[#0B3B8C] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'
+          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+            activeTab === 'warungs' ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           Daftar Mitra Warung
@@ -406,11 +406,11 @@ export function WarungPage() {
         <button
           type="button"
           onClick={() => setActiveTab('riwayat')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            activeTab === 'riwayat' ? 'bg-[#0B3B8C] text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600'
+          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+            activeTab === 'riwayat' ? 'bg-white text-[#0B3B8C] shadow-xs' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Riwayat Transaksi Warung
+          Riwayat Transaksi
         </button>
       </div>
 
